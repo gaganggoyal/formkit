@@ -1,0 +1,28 @@
+---
+import Page from '../../components/Page.astro'
+import { examPages, structuredData } from '../../seo.js'
+// One page per form, opening at its first upload. The others are tabs.
+export function getStaticPaths() {
+  return examPages.map((page) => ({
+    params: { exam: page.form.slug },
+    props: { page },
+  }))
+}
+const { page } = Astro.props
+const first = page.form.documents[0]
+---
+<Page
+  initial={first.tool}
+  preset={first.id}
+  landing={'exam:' + page.form.key}
+  title={page.title}
+  description={page.description}
+  jsonld={structuredData({
+    path: page.path,
+    name: page.h1,
+    description: page.description,
+    crumbs: page.crumbs,
+    faq: page.faq,
+    app: true,
+  })}
+/>

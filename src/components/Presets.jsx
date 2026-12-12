@@ -17,6 +17,8 @@ import {
   presetsFor,
   requirements,
 } from '../presets.js'
+import { examHref, hubs } from '../seo.js'
+import { Go } from './Guides.jsx'
 
 export function Source({ preset }) {
   return (
@@ -157,7 +159,8 @@ export function FormPicker({ value, onChange, open }) {
   )
 }
 
-export default function Presets({ open }) {
+// Every form, linked to its page, with each upload's size.
+export default function Presets({ open, go }) {
   const [text, setText] = useState('')
   const [category, setCategory] = useState('')
   const results = presets.filter(
@@ -168,11 +171,8 @@ export default function Presets({ open }) {
   return (
     <>
       <div className="page-heading">
-        <h1>Forms and presets</h1>
-        <p>
-          Choose your form and document. Each preset links to the issuing
-          authority’s instructions.
-        </p>
+        <h1>{hubs.exams.h1}</h1>
+        <p>{hubs.exams.intro}</p>
       </div>
       <div className="preset-search modal-search">
         <Search size={18} />
@@ -202,27 +202,23 @@ export default function Presets({ open }) {
           .map((f) => (
             <section className="edit-panel" key={f.key}>
               <div className="panel-header">
-                <h2>{f.name}</h2>
+                <h2>
+                  <Go href={'/exams/' + f.slug + '/'} go={go}>
+                    {f.name}
+                  </Go>
+                </h2>
                 <small>{f.category}</small>
               </div>
               {results
                 .filter((p) => p.form === f.key)
                 .map((p) => (
                   <div className="preset-line" key={p.id}>
-                    <a
-                      href={'/presets/' + p.id + '/'}
-                      onClick={(e) => {
-                        if (!e.metaKey && !e.ctrlKey && !e.shiftKey) {
-                          e.preventDefault()
-                          open(p)
-                        }
-                      }}
-                    >
+                    <Go href={examHref(p)} go={go}>
                       <strong>
                         {p.label} <ArrowUpRight size={14} />
                       </strong>
                       <small>{requirements(p)}</small>
-                    </a>
+                    </Go>
                     {p.tool !== 'validator' && (
                       <button
                         className="chip"

@@ -68,15 +68,23 @@ export function encode(surface, type, quality) {
   )
 }
 
+// contain: the whole image on a white box of the given size. cover: fills the
+// box, cropped from the center. inside: keeps the image's shape and scales it
+// down to fit within the box, never up.
 export function drawImage(source, width, height, fit = 'contain') {
-  const result = canvas(width, height)
-  const context = result.getContext('2d')
   const w = source.naturalWidth || source.width
   const h = source.naturalHeight || source.height
-  const ratio =
+  let ratio =
     fit === 'cover'
       ? Math.max(width / w, height / h)
       : Math.min(width / w, height / h)
+  if (fit === 'inside') {
+    ratio = Math.min(ratio, 1)
+    width = Math.max(1, Math.round(w * ratio))
+    height = Math.max(1, Math.round(h * ratio))
+  }
+  const result = canvas(width, height)
+  const context = result.getContext('2d')
   context.fillStyle = '#fff'
   context.fillRect(0, 0, width, height)
   context.imageSmoothingQuality = 'high'

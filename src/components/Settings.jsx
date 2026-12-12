@@ -4,7 +4,8 @@ import { Source, FormSelect } from './Presets.jsx'
 import { sampleJob } from './Samples.js'
 import { dateFormats, formatDate } from '../engine/stamp.js'
 
-export function initialSettings(slug, preset) {
+// `defaults` are a page's own settings, such as a KB page's target.
+export function initialSettings(slug, preset, defaults) {
   const base = {
     width: 200,
     height: 230,
@@ -39,7 +40,7 @@ export function initialSettings(slug, preset) {
   }
   const custom = {
     'compress-pdf': { maxKB: 300, minKB: 0 },
-    'signature-stacker': { width: 400, height: 400, maxKB: 100 },
+    'triple-signature-maker': { width: 400, height: 400, maxKB: 100 },
     declaration: { width: 800, height: 400, minKB: 50, maxKB: 100 },
     'passport-photo': {
       width: 420,
@@ -51,16 +52,21 @@ export function initialSettings(slug, preset) {
     },
     validator: { preset: presets[0].id },
   }
-  return { ...base, ...custom[slug], ...(preset ? presetSettings(preset) : {}) }
+  return {
+    ...base,
+    ...custom[slug],
+    ...defaults,
+    ...(preset ? presetSettings(preset) : {}),
+  }
 }
 export default function Settings({ tool, s, update, choosePreset, files }) {
   const slug = tool.slug,
     preset = getPreset(s.preset)
   const crop = slug === 'passport-photo' || slug === 'declaration'
   const dimensions =
-    crop || slug === 'photo-resizer' || slug === 'signature-stacker'
+    crop || slug === 'photo-resizer' || slug === 'triple-signature-maker'
   const presetTool =
-    (dimensions && slug !== 'signature-stacker') ||
+    (dimensions && slug !== 'triple-signature-maker') ||
     slug === 'compress-pdf' ||
     slug === 'validator'
   function bind(key, custom = false) {
@@ -145,7 +151,7 @@ export default function Settings({ tool, s, update, choosePreset, files }) {
               'height',
               'Height (px)',
               4000,
-              slug === 'signature-stacker' ? 3 : 1,
+              slug === 'triple-signature-maker' ? 3 : 1,
             )}
           </div>
           {num('dpi', 'Resolution (DPI)', 2400)}
@@ -200,8 +206,15 @@ export default function Settings({ tool, s, update, choosePreset, files }) {
               <select {...bind('fit')}>
                 <option value="contain">Fit with white margins</option>
                 <option value="cover">Fill and crop from center</option>
+                <option value="inside">Keep shape, fit inside</option>
               </select>
             </label>
+          )}
+          {slug === 'photo-resizer' && s.fit === 'inside' && (
+            <p className="field-help">
+              The image keeps its shape and shrinks to fit within the width and
+              height. A smaller image keeps its size.
+            </p>
           )}
           {dimensions && (
             <p className="field-help">
@@ -212,7 +225,7 @@ export default function Settings({ tool, s, update, choosePreset, files }) {
           )}
         </>
       )}
-      {slug === 'signature-stacker' && (
+      {slug === 'triple-signature-maker' && (
         <>
           {toggle('clean', 'Clean and crop each signature')}
           <p className="field-help">
@@ -221,7 +234,7 @@ export default function Settings({ tool, s, update, choosePreset, files }) {
         </>
       )}
       {(slug === 'signature-cleaner' ||
-        (slug === 'signature-stacker' && s.clean)) &&
+        (slug === 'triple-signature-maker' && s.clean)) &&
         slider('sensitivity', 'Ink sensitivity', 1, 100)}
       {slug === 'signature-cleaner' && (
         <>
@@ -247,7 +260,7 @@ export default function Settings({ tool, s, update, choosePreset, files }) {
           </p>
         </>
       )}
-      {slug === 'name-date-stamp' && (
+      {slug === 'name-date-photo-maker' && (
         <>
           <label>
             Candidate name

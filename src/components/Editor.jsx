@@ -109,10 +109,15 @@ export default function Editor({
   rememberForm,
   star,
   saved,
+  heading,
+  backLabel = 'Tool library',
+  defaults,
   ...actions
 }) {
   const slug = tool.slug
-  const [s, setSettings] = useState(() => initialSettings(slug, preset))
+  const [s, setSettings] = useState(() =>
+    initialSettings(slug, preset, defaults),
+  )
   const [result, setResult] = useState(null),
     [error, setError] = useState('')
   const [message, setMessage] = useState(''),
@@ -163,7 +168,9 @@ export default function Editor({
   }
   function choosePreset(id) {
     const p = getPreset(id)
-    const next = p ? presetSettings(p) : initialSettings(slug)
+    const next = p ? presetSettings(p) : initialSettings(slug, null, defaults)
+    // A form's pixel size replaces a KB page's shape-keeping fit.
+    if (p && s.fit === 'inside') next.fit = 'contain'
     if (slug === 'passport-photo' && first && sampleFile.current === first)
       Object.assign(next, sampleFrame(id))
     update(
@@ -176,6 +183,7 @@ export default function Editor({
             width: next.width,
             height: next.height,
             dpi: next.dpi,
+            fit: next.fit,
           },
     )
     replacePreset(id)
@@ -227,7 +235,7 @@ export default function Editor({
       sampleFile.current = demo[0]
       if (slug === 'passport-photo') update(sampleFrame(s.preset))
       if (slug === 'ats-checker' && !s.job) update({ job: sampleJob })
-      if (slug === 'name-date-stamp' && !s.name)
+      if (slug === 'name-date-photo-maker' && !s.name)
         update({ name: 'Avery Shah', date: '2026-01-15' })
       setFiles(demo)
     } catch {
@@ -281,7 +289,7 @@ export default function Editor({
           resultName(tool, files[0], output, s),
           { type: output.blob.type },
         )
-        if (crop || slug === 'photo-resizer' || slug === 'signature-stacker')
+        if (crop || slug === 'photo-resizer' || slug === 'triple-signature-maker')
           output.density = s.dpi
       }
       setResult(output)
@@ -308,7 +316,7 @@ export default function Editor({
       <div className="editor-nav">
         <button className="back-link" onClick={back}>
           <ArrowLeft size={15} />
-          Tool library
+          {backLabel}
         </button>
         <button
           className={'chip ' + (saved ? 'saved' : '')}
@@ -319,16 +327,20 @@ export default function Editor({
           {saved ? 'Saved' : 'Save tool'}
         </button>
       </div>
-      <div className="page-heading editor-heading">
-        <div
-          className={'category-label cat-' + categories.indexOf(tool.category)}
-        >
-          <i />
-          {tool.category}
+      {heading || (
+        <div className="page-heading editor-heading">
+          <div
+            className={
+              'category-label cat-' + categories.indexOf(tool.category)
+            }
+          >
+            <i />
+            {tool.category}
+          </div>
+          <h1>{tool.name}</h1>
+          <p>{tool.description}</p>
         </div>
-        <h1>{tool.name}</h1>
-        <p>{tool.description}</p>
-      </div>
+      )}
       <div className="editor-layout">
         <div className="editor-work">
           <section className="edit-panel">

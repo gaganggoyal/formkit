@@ -2,8 +2,16 @@ import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { PDFDocument, PDFName } from 'pdf-lib'
 import { unzipSync } from 'fflate'
-import { getForm, presets } from '../../src/presets.js'
+import { forms, getForm, presets } from '../../src/presets.js'
 import { tools } from '../../src/registry.js'
+import {
+  examHref,
+  examPages,
+  getExamPage,
+  getSizePage,
+  hubs,
+  sizePages,
+} from '../../src/seo.js'
 import { restrictPdf, withOrientation } from '../fixtures.mjs'
 
 async function ready(page, path) {
@@ -50,11 +58,11 @@ async function exportFile(page) {
   const download = await pending
   return readFile(await download.path())
 }
-test('all preset pages render their specific official instructions', async ({
+test('each form’s page has a tab with the official instructions for every upload', async ({
   page,
 }) => {
   test.setTimeout(180_000)
-  await ready(page, '/presets/')
+  await ready(page, '/exams/')
   await expect(page.locator('.preset-line')).toHaveCount(presets.length)
   await button(page, 'Bank jobs').click()
   await expect(page.locator('.preset-groups h2')).toHaveText([
@@ -63,16 +71,87 @@ test('all preset pages render their specific official instructions', async ({
     'IBPS RRB XV',
     'SBI Junior Associate 2025',
   ])
-  for (const p of presets) {
-    await ready(page, '/presets/' + p.id + '/')
-    await expect(page.locator('.source a')).toHaveAttribute('href', p.source)
-    await expect(choice(page, 'Form')).toHaveValue(p.form)
-    await expect(choice(page, 'Document')).toHaveValue(p.id)
+  for (const form of forms) {
+    const exam = getExamPage(form)
+    await ready(page, exam.path)
+    await expect(page).toHaveTitle(exam.title)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(exam.h1)
+    await expect(page.locator('.spec-table tbody tr')).toHaveCount(
+      form.documents.length,
+    )
+    for (const p of form.documents) {
+      const tab = page.locator('.doc-tabs a[href="' + examHref(p) + '"]')
+      await tab.click()
+      await expect(tab).toHaveAttribute('aria-current', 'true')
+      await expect
+        .poll(() => new URL(page.url()).pathname + new URL(page.url()).hash)
+        .toBe(examHref(p))
+      await expect(page.locator('.source a')).toHaveAttribute('href', p.source)
+      await expect(choice(page, 'Form')).toHaveValue(p.form)
+      await expect(choice(page, 'Document')).toHaveValue(p.id)
+    }
   }
-  // Links to the previous IBPS notices open the current one.
+  // A document's address opens its tab, and the browser's back button
+  // returns to the previous one.
+  await ready(page, '/exams/neet-ug/#signature')
+  await expect(choice(page, 'Document')).toHaveValue('neet-ug-2026-signature')
+  await page.locator('.doc-tabs a[href="/exams/neet-ug/"]').click()
+  await expect(choice(page, 'Document')).toHaveValue('neet-ug-2026-photograph')
+  await page.goBack()
+  await expect(choice(page, 'Document')).toHaveValue('neet-ug-2026-signature')
+  // Earlier addresses: a document's own page, a previous IBPS notice, and a
+  // renamed tool.
+  await ready(page, '/presets/ibps-po-xvi-signature/')
+  await expect(page).toHaveURL(/\/exams\/ibps-po\/#signature$/)
+  await expect(choice(page, 'Document')).toHaveValue('ibps-po-xvi-signature')
   await ready(page, '/presets/ibps-csa-xv-photograph/')
-  await expect(page).toHaveURL(/\/presets\/ibps-csa-xvi-photograph\/$/)
+  await expect(page).toHaveURL(/\/exams\/ibps-clerk\/$/)
   await expect(choice(page, 'Document')).toHaveValue('ibps-csa-xvi-photograph')
+  await ready(page, '/tools/signature-stacker/')
+  await expect(page).toHaveURL(/\/tools\/triple-signature-maker\/$/)
+})
+test('a KB size page sets the tool to that size and links to the forms that ask for it', async ({
+  page,
+}) => {
+  const size = getSizePage('resize-photo-to-20kb')
+  await ready(page, size.path)
+  await expect(page).toHaveTitle(size.title)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(size.h1)
+  await expect(field(page, 'Minimum (KB)')).toHaveValue('19')
+  await expect(field(page, 'Maximum (KB)')).toHaveValue('20')
+  await expect(field(page, 'Width (px)')).toHaveValue('420')
+  await expect(page.getByLabel('Image fit')).toHaveValue('inside')
+  await button(page, 'Try a sample').click()
+  const photo = await exportFile(page)
+  // Just under 20 KB whether a portal counts 1,000 or 1,024 bytes per KB.
+  expect(photo.length).toBeGreaterThanOrEqual(19592)
+  expect(photo.length).toBeLessThanOrEqual(19864)
+  // The photo keeps its shape within 420 × 420 px.
+  const { width, height } = jpegSize(photo)
+  expect(Math.max(width, height)).toBe(420)
+  expect(Math.min(width, height)).toBeLessThan(420)
+  await expect(page.locator('.faq-item')).toHaveCount(size.faq.length)
+  // A form that asks for the size opens its page, and back returns here.
+  await page.getByRole('link', { name: /^PAN Card/ }).click()
+  await expect(page).toHaveURL(/\/exams\/pan-card\/$/)
+  const pan = getExamPage(getForm('pan-card'))
+  await expect(page).toHaveTitle(pan.title)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(pan.h1)
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(size.h1)
+  await expect(page.getByLabel('Image fit')).toHaveValue('inside')
+  // The hubs list every size and form.
+  await page.getByRole('link', { name: 'KB sizes', exact: false }).first().click()
+  await expect(page).toHaveURL(/\/kb\/$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(hubs.kb.h1)
+  await expect(page.locator('.size-group li')).toHaveCount(sizePages.length)
+  await ready(page, '/')
+  await expect(page.locator('.shortcuts .chip')).toHaveCount(
+    8 + examPages.length,
+  )
+  await ready(page, '/tools/')
+  await expect(page).toHaveTitle(hubs.library.title)
+  await expect(page.locator('.tool-card')).toHaveCount(tools.length)
 })
 test('pages carry the site name, canonical address and link preview, and unknown addresses get a 404 page', async ({
   page,
@@ -93,24 +172,48 @@ test('pages carry the site name, canonical address and link preview, and unknown
   expect(await head('meta[property="og:image"]')).toBe(
     'https://photosizekb.com/og-image.png',
   )
-  await ready(page, '/presets/gate-2027-photograph/')
+  await ready(page, '/exams/gate/#signature')
   expect(await head('link[rel=canonical]', 'href')).toBe(
-    'https://photosizekb.com/presets/gate-2027-photograph/',
+    'https://photosizekb.com/exams/gate/',
   )
   expect(await head('meta[property="og:url"]')).toBe(
-    'https://photosizekb.com/presets/gate-2027-photograph/',
+    'https://photosizekb.com/exams/gate/',
   )
+  const data = await page
+    .locator('script[type="application/ld+json"]')
+    .evaluateAll((items) => items.map((item) => JSON.parse(item.textContent)))
+  expect(data.map((item) => item['@type'])).toEqual([
+    'WebApplication',
+    'BreadcrumbList',
+    'FAQPage',
+  ])
+  // The questions in the data are the ones on the page.
+  for (const { name } of data[2].mainEntity)
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
   expect((await page.request.get('/og-image.png')).status()).toBe(200)
-  expect(await (await page.request.get('/sitemap.xml')).text()).toContain(
-    '<loc>https://photosizekb.com/tools/photo-resizer/</loc>',
+  const text = async (path) => (await page.request.get(path)).text()
+  expect(await text('/robots.txt')).toContain(
+    'Sitemap: https://photosizekb.com/sitemap-index.xml',
   )
+  expect(await text('/sitemap-index.xml')).toContain(
+    '<loc>https://photosizekb.com/sitemap-exams.xml</loc>',
+  )
+  // Every address in the sitemaps opens a page.
+  for (const name of ['core', 'kb', 'exams']) {
+    const xml = await text('/sitemap-' + name + '.xml')
+    for (const [, url] of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+      const response = await page.request.get(new URL(url).pathname)
+      expect(response.status(), url).toBe(200)
+      expect(await response.text(), url).not.toContain('http-equiv="refresh"')
+    }
+  }
   const missing = await page.goto('/no-such-page/')
   expect(missing.status()).toBe(404)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Page not found.',
   )
   await page.getByRole('link', { name: 'Find your form' }).click()
-  await expect(page).toHaveURL(/\/presets\/$/)
+  await expect(page).toHaveURL(/\/exams\/$/)
 })
 test('choosing a form fills in every upload’s size, across tools and visits', async ({
   page,
@@ -123,7 +226,7 @@ test('choosing a form fills in every upload’s size, across tools and visits', 
     'Photograph' + 'JPEG · 20–50 KB · 200 × 230 px preferred',
   )
   await button(page, 'Prepare Photograph').click()
-  await expect(page).toHaveURL(/\/presets\/ibps-po-xvi-photograph\/$/)
+  await expect(page).toHaveURL(/\/exams\/ibps-po\/$/)
   await expect(field(page, 'Width (px)')).toHaveValue('200')
   await expect(field(page, 'Height (px)')).toHaveValue('230')
   await button(page, 'Try a sample').click()
@@ -135,12 +238,23 @@ test('choosing a form fills in every upload’s size, across tools and visits', 
   // A new document keeps the form, and a new form keeps the document.
   await choice(page, 'Document').selectOption('ibps-po-xvi-signature')
   await expect(field(page, 'Width (px)')).toHaveValue('140')
+  await expect(page).toHaveURL(/\/exams\/ibps-po\/#signature$/)
   // A JPEG this small is padded to 10 KB plus a margin, so it passes whether
   // a portal counts 1,000 or 1,024 bytes per KB.
   expect((await exportFile(page)).length).toBe(10440)
   await choice(page, 'Form').selectOption('pan-card')
   await expect(choice(page, 'Document')).toHaveValue('pan-card-signature')
   await expect(page.locator('.source')).toContainText('Up to 10 KB · 45 × 20 mm')
+  // Another form's document moves to that form's page.
+  await expect(page).toHaveURL(/\/exams\/pan-card\/#signature$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    getExamPage(getForm('pan-card')).h1,
+  )
+  // A custom setting stays on the page.
+  await field(page, 'Maximum (KB)').fill('12')
+  await expect(choice(page, 'Form')).toHaveValue('')
+  await expect(page).toHaveURL(/\/exams\/pan-card\/#signature$/)
+  await expect(page.locator('.doc-tabs [aria-current]')).toHaveCount(0)
   // Other tools open with the remembered form's matching document.
   await ready(page, '/tools/passport-photo/')
   await expect(page).toHaveURL(/\/tools\/passport-photo\/$/)
@@ -150,7 +264,7 @@ test('choosing a form fills in every upload’s size, across tools and visits', 
   await page.getByLabel('Applying for').selectOption('jee-main-2026')
   await ready(page, '/tools/compress-pdf/')
   await expect(page).toHaveURL(
-    /\/presets\/jee-main-2026-class-10-certificate\/$/,
+    /\/tools\/compress-pdf\/\?preset=jee-main-2026-class-10-certificate$/,
   )
   await page.reload()
   await expect(choice(page, 'Document')).toHaveValue(
@@ -167,7 +281,7 @@ test('a PDF under the form’s minimum is padded, and the stamp can keep the pho
   const doc = await PDFDocument.create()
   doc.addPage().drawText('Marks statement')
   const original = Buffer.from(await doc.save())
-  await ready(page, '/presets/jee-main-2026-class-10-certificate/')
+  await ready(page, '/exams/jee-main/#class-10-certificate')
   await page.locator('input[type=file]').setInputFiles({
     name: 'marks.pdf',
     mimeType: 'application/pdf',
@@ -180,7 +294,7 @@ test('a PDF under the form’s minimum is padded, and the stamp can keep the pho
   expect(padded.subarray(0, original.length)).toEqual(original)
   expect((await PDFDocument.load(padded)).getPageCount()).toBe(1)
   await expect(page.locator('.output-panel')).toContainText('padding')
-  await sample(page, 'name-date-stamp')
+  await sample(page, 'name-date-photo-maker')
   await expect(page.getByText('Prints 15-01-2026.')).toBeVisible()
   const below = jpegSize(await exportFile(page))
   await page.getByLabel('Strip position').selectOption('over')
@@ -212,15 +326,28 @@ test('browser-only processing works offline, including exact KB, PDF, password a
   const core = await cachedPaths(page)
   expect(core).toContain('/')
   expect(
-    core.filter((u) => /heic\.worker|\/cmaps\/|^\/presets\/./.test(u)),
+    core.filter((u) =>
+      /heic\.worker|\/cmaps\/|^\/(presets|exams)\/.|^\/(resize|compress)-/.test(
+        u,
+      ),
+    ),
   ).toEqual([])
   await context.setOffline(true)
-  // A preset page that was never opened renders from the app shell.
-  await ready(page, '/presets/gate-2027-signature/')
+  // Form and size pages that were never opened render from the app shell.
+  await ready(page, '/exams/gate/#signature')
   await expect(choice(page, 'Document')).toHaveValue('gate-2027-signature')
-  await expect(page).toHaveTitle(/^GATE 2027 Signature/)
-  expect(await cachedPaths(page)).not.toContain('/presets/gate-2027-signature/')
+  const gate = getExamPage(getForm('gate-2027'))
+  await expect(page).toHaveTitle(gate.title)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(gate.h1)
   await choice(page, 'Form').selectOption('')
+  await ready(page, '/resize-photo-to-50kb/')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    getSizePage('resize-photo-to-50kb').h1,
+  )
+  await expect(field(page, 'Maximum (KB)')).toHaveValue('50')
+  const offline = await cachedPaths(page)
+  expect(offline).not.toContain('/exams/gate/')
+  expect(offline).not.toContain('/resize-photo-to-50kb/')
   await sample(page, 'photo-resizer')
   await page.getByLabel('Minimum (KB)').fill('50')
   const jpeg = await exportFile(page)
@@ -290,6 +417,10 @@ test('phone layout supports the catalog, keyboard navigation, file transfer and 
   await page.keyboard.press('Control+k')
   await page.keyboard.type('ibps csa xv')
   await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/exams\/ibps-clerk\/$/)
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360)
   await button(page, 'Try a sample').click()
   await exportFile(page)
   await button(page, 'Check this file').click()
@@ -364,11 +495,11 @@ test('image tools, bundling and metadata deliver usable outputs', async ({
 }) => {
   for (const slug of [
     'signature-cleaner',
-    'signature-stacker',
+    'triple-signature-maker',
     'passport-photo',
     'declaration',
     'jpeg-converter',
-    'name-date-stamp',
+    'name-date-photo-maker',
   ]) {
     await sample(page, slug)
     const bytes = await exportFile(page)

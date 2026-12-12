@@ -30,24 +30,32 @@ function documentPreset(label, minKB, maxKB, note) {
     note: note || 'Check every page for readability before submission.',
   }
 }
-function form(key, name, category, source, rows) {
+// A form's page lives at /exams/<slug>/, a name without the cycle, so links
+// keep working when the next notice is out. `short` names the form in page
+// titles, and `year` is the cycle of the notice the sizes come from.
+function form(key, name, category, source, rows, page) {
   return {
     key,
     name,
     category,
     source,
-    documents: rows.map((row) => ({
-      ...row,
-      source,
-      category,
-      form: key,
-      portal: name,
-      id: key + '-' + row.label.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-    })),
+    ...page,
+    documents: rows.map((row) => {
+      const doc = row.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+      return {
+        ...row,
+        source,
+        category,
+        form: key,
+        portal: name,
+        doc,
+        id: key + '-' + doc,
+      }
+    }),
   }
 }
 // IBPS notices also capture a live photo and accept certificates as PDFs.
-function bank(key, name, source, ibps = true) {
+function bank(key, name, source, page, ibps = true) {
   return form(key, name, banks, source, [
     image('Photograph', 200, 230, 20, 50, {
       dimensions: 'preferred',
@@ -84,9 +92,9 @@ function bank(key, name, source, ibps = true) {
           ),
         ]
       : []),
-  ])
+  ], page)
 }
-function nta(key, name, source, upper, documents) {
+function nta(key, name, source, upper, documents, page) {
   return form(key, name, exams, source, [
     image('Photograph', 600, 750, 10, 200, {
       note: 'Check face coverage, background, and the photo date in the bulletin. Complete any separate live capture on the portal.',
@@ -99,7 +107,7 @@ function nta(key, name, source, upper, documents) {
       ? [image('Finger impressions', 1000, 800, 10, 200)]
       : []),
     ...documents.map((label) => documentPreset(label, 50, 300)),
-  ])
+  ], page)
 }
 
 export const forms = [
@@ -109,6 +117,7 @@ export const forms = [
     'https://cdnbbsr.s3waas.gov.in/s3f8e59f4b2fe7c5705bf878bbd494ccdf/uploads/2025/11/202511021649722475.pdf#page=10',
     100,
     ['Class 10 certificate', 'Disability certificate'],
+    { slug: 'jee-main', short: 'JEE Main', year: 2026 },
   ),
   nta(
     'neet-ug-2026',
@@ -124,6 +133,7 @@ export const forms = [
       'Address proof',
       'Nationality proof',
     ],
+    { slug: 'neet-ug', short: 'NEET UG', year: 2026 },
   ),
   nta(
     'cuet-ug-2026',
@@ -131,6 +141,7 @@ export const forms = [
     'https://cdnbbsr.s3waas.gov.in/s3d1a21da7bca4abff8b0b61b87597de73/uploads/2026/01/202601031633478370.pdf#page=10',
     50,
     ['Disability certificate'],
+    { slug: 'cuet-ug', short: 'CUET UG', year: 2026 },
   ),
   form(
     'gate-2027',
@@ -155,6 +166,7 @@ export const forms = [
         note: 'Sign in black or dark blue ink. The signature should cover 70–80% of the image.',
       }),
     ],
+    { slug: 'gate', short: 'GATE', year: 2027 },
   ),
   form(
     'ctet-september-2026',
@@ -173,6 +185,7 @@ export const forms = [
         note: 'The bulletin asks for a 3.5 × 1.5 cm scan.',
       }),
     ],
+    { slug: 'ctet', short: 'CTET', year: 2026 },
   ),
   form(
     'upsc',
@@ -192,6 +205,12 @@ export const forms = [
         note: 'Use black ink on white paper. The registration guide specifies 350–500 pixels. Check your exam notice for the number of signatures.',
       }),
     ],
+    {
+      slug: 'upsc-cse',
+      short: 'UPSC CSE',
+      about:
+        'UPSC’s online application uses these sizes for the Civil Services exam and its other exams.',
+    },
   ),
   form(
     'ssc-cgl',
@@ -205,6 +224,13 @@ export const forms = [
         note: 'The notice requests approximately 6 × 2 cm. Capture your photograph live on the portal.',
       }),
     ],
+    {
+      slug: 'ssc-cgl',
+      short: 'SSC CGL',
+      year: 2025,
+      about:
+        'The portal captures your photograph live, so the signature is the only image you upload.',
+    },
   ),
   form(
     'rrb-cen-08-2025',
@@ -221,26 +247,40 @@ export const forms = [
       }),
       { ...documentPreset('SC ST certificate', 0, 400), exclusive: true },
     ],
+    {
+      slug: 'rrb-ministerial-isolated',
+      short: 'RRB Ministerial & Isolated',
+      year: 2025,
+    },
   ),
   bank(
     'ibps-po-xvi',
     'IBPS PO XVI',
     'https://www.ibps.in/wp-content/uploads/Detailed-Notification_CRP-PO-XVI_Final_V1_30.06.2026.pdf#page=39',
+    { slug: 'ibps-po', short: 'IBPS PO', year: 2026 },
   ),
   bank(
     'ibps-csa-xvi',
     'IBPS Clerk (CSA XVI)',
     'https://www.ibps.in/wp-content/uploads/Notification_CRP_CSA_XVI-Final.pdf#page=55',
+    { slug: 'ibps-clerk', short: 'IBPS Clerk', year: 2026 },
   ),
   bank(
     'ibps-rrb-xv',
     'IBPS RRB XV',
     'https://www.ibps.in/wp-content/uploads/CRP-RRBs-XV-notification_Revised.pdf#page=58',
+    { slug: 'ibps-rrb', short: 'IBPS RRB', year: 2026 },
   ),
   bank(
     'sbi-ja-2025',
     'SBI Junior Associate 2025',
     'https://sbi.co.in/documents/77530/52947104/JA%2B2025%2B-Detailed%2BAdvt.pdf/8f7ff18f-1972-21c8-9212-5a8cf85a7099?t=1754398573326#page=9',
+    {
+      slug: 'sbi-clerk',
+      short: 'SBI Clerk',
+      year: 2025,
+      about: 'SBI recruits clerks as Junior Associates.',
+    },
     false,
   ),
   form(
@@ -260,6 +300,7 @@ export const forms = [
         note: 'From Protean’s guidelines for online applications signed with a DSC. Scan the signature in color.',
       }),
     ],
+    { slug: 'pan-card', short: 'PAN Card' },
   ),
   form(
     'india-passport',
@@ -274,6 +315,7 @@ export const forms = [
         note: 'Use an unaltered color photograph on white with 80–85% face coverage. This guide specifies dimensions and composition.',
       }),
     ],
+    { slug: 'indian-passport', short: 'Indian Passport' },
   ),
   form(
     'oci',
@@ -289,6 +331,7 @@ export const forms = [
         note: 'Use a recent color photo on a plain light background. The head should measure 25–35 mm from the top of the hair to the chin. Check the portal for upload limits.',
       }),
     ],
+    { slug: 'oci-card', short: 'OCI Card' },
   ),
   form(
     'us-visa',
@@ -305,6 +348,7 @@ export const forms = [
         note: 'Use a square color photo. Head height should span 50–69%, with eyes 56–69% from the bottom. Review compression and composition requirements.',
       }),
     ],
+    { slug: 'us-visa', short: 'US Visa' },
   ),
   form(
     'uk-visa',
@@ -319,6 +363,7 @@ export const forms = [
         note: 'Submit an unaltered color photo. Use this check on the original image.',
       }),
     ],
+    { slug: 'uk-visa', short: 'UK Visa' },
   ),
   form(
     'schengen-germany',
@@ -334,6 +379,7 @@ export const forms = [
         note: 'For German missions in India. Use a white or grey background, 70–80% face coverage, and a photo less than six months old.',
       }),
     ],
+    { slug: 'schengen-visa-germany', short: 'Schengen Visa (Germany)' },
   ),
 ]
 export const presets = forms.flatMap((f) => f.documents)
@@ -353,6 +399,7 @@ const aliases = new Map(renamed)
 export const getPreset = (id) =>
   presets.find((p) => p.id === (aliases.get(id) || id))
 export const getForm = (key) => forms.find((f) => f.key === key)
+export const getFormBySlug = (slug) => forms.find((f) => f.slug === slug)
 
 // The documents of a form that a tool can prepare or check.
 export function presetsFor(tool, list = presets) {
@@ -364,7 +411,9 @@ export function presetsFor(tool, list = presets) {
     return p.tool === tool
   })
 }
-export function requirements(p) {
+// The parts of a document's rule: file type, size, pixels or print size,
+// minimum DPI, and a required file name.
+export function specParts(p) {
   const { width, height, dimensions, range, minimum, maximum, print } = p
   const size = p.maxKB
     ? (p.minKB ? p.minKB + '–' : p.exclusive ? 'Under ' : 'Up to ') +
@@ -386,15 +435,17 @@ export function requirements(p) {
       ' px' +
       (dimensions === 'preferred' ? ' preferred' : '')
   else if (print) pixels = print.join(' × ') + ' mm'
-  return [
-    p.format,
+  return {
+    format: p.format,
     size,
     pixels,
-    p.minDpi && '≥ ' + p.minDpi + ' DPI',
-    p.filename,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+    dpi: p.minDpi ? '≥ ' + p.minDpi + ' DPI' : '',
+    filename: p.filename || '',
+  }
+}
+export function requirements(p) {
+  const { format, size, pixels, dpi, filename } = specParts(p)
+  return [format, size, pixels, dpi, filename].filter(Boolean).join(' · ')
 }
 export function presetSettings(p) {
   return {

@@ -97,7 +97,7 @@ function cleanSignature(image, sensitivity, transparent) {
 }
 
 export async function processImage(file, slug, settings) {
-  if (slug === 'signature-stacker') {
+  if (slug === 'triple-signature-maker') {
     const surface = canvas(+settings.width, +settings.height)
     const ctx = surface.getContext('2d')
     const h = Math.floor(surface.height / 3)
@@ -158,7 +158,7 @@ export async function processImage(file, slug, settings) {
         settings.background === 'transparent',
       )
       blob = await encode(surface, 'image/png')
-    } else if (slug === 'name-date-stamp') {
+    } else if (slug === 'name-date-photo-maker') {
       const font = Math.max(12, Math.round(width * 0.047))
       const stripHeight = Math.ceil(font * 3.1)
       // The strip goes below the photo, or over its bottom to keep the size.

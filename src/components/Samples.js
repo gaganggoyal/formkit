@@ -85,7 +85,7 @@ export async function demoFiles(tool, preset) {
         slug === 'compress-pdf' || preset?.format === 'PDF',
       ),
     ]
-  if (slug === 'signature-stacker') return Promise.all([0, 1, 2].map(signature))
+  if (slug === 'triple-signature-maker') return Promise.all([0, 1, 2].map(signature))
   if (slug === 'signature-cleaner' || preset?.label === 'Signature')
     return [await signature(0)]
   if (slug === 'declaration') {

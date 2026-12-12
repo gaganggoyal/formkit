@@ -23,6 +23,7 @@ import {
   Grid2X2,
   CornerDownLeft,
   PencilRuler,
+  Ruler,
 } from 'lucide-react'
 import {
   categories,
@@ -36,11 +37,30 @@ import PresetLibrary, { FormPicker } from './Presets.jsx'
 import {
   forms,
   getForm,
+  getFormBySlug,
   getPreset,
   presets,
   presetsFor,
   requirements,
 } from '../presets.js'
+import {
+  examHref,
+  getExamPage,
+  getSizePage,
+  hubs,
+  privacyPage,
+  sizePages,
+  titleFor,
+  toolPage,
+} from '../seo.js'
+import {
+  ExamGuide,
+  ExamHeading,
+  Shortcuts,
+  SizeGuide,
+  SizeHeading,
+  SizeHub,
+} from './Guides.jsx'
 import { identify, extensionMatches } from '../engine/files.js'
 import { brand } from '../brand.js'
 import ToolArt from './ToolArt.jsx'
@@ -54,13 +74,29 @@ const presetHits = presets.map((p) => ({
   description: requirements(p),
   preset: p,
 }))
+const sizeHits = sizePages.map((p) => ({
+  slug: p.slug,
+  name: p.label,
+  category: 'KB size',
+  description: p.description,
+  size: p,
+}))
 const views = {
   workspace: 'Workspace',
   favorites: 'Favorites',
   recent: 'Recent exports',
   library: 'Tool library',
   privacy: 'Privacy',
-  presets: 'Forms and presets',
+  exams: 'Forms',
+  kb: 'KB sizes',
+}
+// Views with their own address. The others open from a hash on the home page.
+const paths = {
+  workspace: '/',
+  library: '/tools/',
+  exams: '/exams/',
+  kb: '/kb/',
+  privacy: '/privacy/',
 }
 const categoryIcons = [
   LayoutGrid,
@@ -70,20 +106,33 @@ const categoryIcons = [
   BriefcaseBusiness,
   ClipboardCheck,
 ]
-function routePreset() {
-  const key = location.pathname.startsWith('/presets/')
-    ? location.pathname.split('/')[2]
-    : new URLSearchParams(location.search).get('preset')
-  return getPreset(key)
-}
-function getView() {
-  if (location.pathname.startsWith('/presets'))
-    return routePreset()?.tool || 'presets'
-  if (location.pathname.startsWith('/privacy')) return 'privacy'
-  return (
-    getTool(location.pathname.split('/')[2])?.slug ||
-    (views[location.hash.slice(1)] ? location.hash.slice(1) : 'workspace')
-  )
+// What an address shows: a view, the document its tool opens with, and the
+// form's or size's page around the tool. `landing` is "exam:<form key>",
+// "size:<page slug>" or empty.
+function readLocation({ pathname, search, hash } = location) {
+  const [first, second] = pathname.split('/').filter(Boolean)
+  const id = hash.slice(1)
+  if (first === 'exams' || first === 'presets') {
+    // Links from before the form pages named a document under /presets/.
+    const old = first === 'presets' && getPreset(second)
+    const form = old ? getForm(old.form) : getFormBySlug(second)
+    if (!form) return { view: 'exams' }
+    const p =
+      old || form.documents.find((d) => d.doc === id) || form.documents[0]
+    return { view: p.tool, preset: p, landing: 'exam:' + form.key }
+  }
+  if (first === 'tools') {
+    const tool = getTool(second)
+    if (!tool) return { view: 'library' }
+    const key = new URLSearchParams(search).get('preset')
+    return { view: tool.slug, preset: getPreset(key) }
+  }
+  if (first === 'kb') return { view: 'kb' }
+  if (first === 'privacy') return { view: 'privacy' }
+  const page = getSizePage(first)
+  if (page) return { view: page.tool, landing: 'size:' + page.slug }
+  if (id === 'presets') return { view: 'exams' }
+  return { view: views[id] ? id : 'workspace' }
 }
 function savedList(key) {
   try {
@@ -125,8 +174,13 @@ function formPreset(slug, key, incoming = []) {
 const isPlainClick = (e) =>
   e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
 
-export default function Workbench({ initial, preset: initialPreset }) {
+export default function Workbench({
+  initial,
+  preset: initialPreset,
+  landing: initialLanding = '',
+}) {
   const [preset, setPreset] = useState(getPreset(initialPreset))
+  const [landing, setLanding] = useState(initialLanding)
   const [formKey, setFormKey] = useState('')
   const [revision, setRevision] = useState(0)
   const [collection, setCollection] = useState([])
@@ -165,36 +219,63 @@ export default function Workbench({ initial, preset: initialPreset }) {
     depth = useRef(0),
     intakeId = useRef(0)
   const tool = getTool(view)
-  const title = tool?.name || views[view]
-  const targetPath = (id, p) => {
-    if (p?.tool === id) return '/presets/' + p.id + '/'
+  const exam = landing.startsWith('exam:')
+    ? getExamPage(getForm(landing.slice(5)))
+    : null
+  const size = landing.startsWith('size:')
+    ? getSizePage(landing.slice(5))
+    : null
+  // The sidebar's section for a form's or size's page.
+  const section = exam ? 'exams' : size ? 'kb' : view
+  const crumbs = exam?.crumbs ||
+    size?.crumbs ||
+    (tool && toolPage(tool).crumbs) ||
+    hubs[view]?.crumbs ||
+    (view === 'privacy' && privacyPage.crumbs) || [
+      [brand.name, '/'],
+      [view === 'workspace' ? 'Overview' : views[view], '/#' + view],
+    ]
+  const targetPath = (id, p, at = '') => {
+    if (at.startsWith('size:')) return getSizePage(at.slice(5)).path
+    if (at.startsWith('exam:') && p) return examHref(p)
     if (getTool(id)) return '/tools/' + id + '/' + (p ? '?preset=' + p.id : '')
-    if (id === 'privacy' || id === 'presets') return '/' + id + '/'
-    return id === 'workspace' ? '/' : '/#' + id
+    return paths[id] || '/#' + id
   }
   function rememberForm(key) {
     setFormKey(key)
     storeForm(key)
   }
+  // The editor chose a document, or cleared it with a custom setting. A form's
+  // own document keeps the form's page. Another tool's document leaves it for
+  // the tool's page, and a custom setting stays on the page.
   function replacePreset(id) {
     const p = getPreset(id)
+    let at = landing
+    if (p && at.startsWith('exam:'))
+      at = p.tool === view ? 'exam:' + p.form : ''
     setPreset(p)
-    window.history.replaceState({}, '', targetPath(view, p))
+    setLanding(at)
+    if (p || !at.startsWith('exam:'))
+      window.history.replaceState({}, '', targetPath(view, p, at))
   }
   function openPreset(p, slug = p.tool, incoming = []) {
     nav(slug, incoming, 'All tools', p)
   }
-  const nav = (id, incoming = [], filter = 'All tools', p) => {
+  // A document opened in its own tool shows its form's page, unless `at`
+  // names the page.
+  const nav = (id, incoming = [], filter = 'All tools', p, at) => {
+    if (at === undefined) at = p && p.tool === id ? 'exam:' + p.form : ''
     if (p) rememberForm(p.form)
-    else p = formPreset(id, formKey, incoming)
+    else if (!at) p = formPreset(id, formKey, incoming)
     if (id === 'validator' && !p && incoming[0]?.type === 'application/pdf')
       p = presets.find((x) => x.format === 'PDF')
     intakeId.current++
-    const path = targetPath(id, p)
+    const path = targetPath(id, p, at)
     if (location.pathname + location.search + location.hash !== path)
       window.history.pushState({}, '', path)
     setRevision((v) => v + 1)
     setPreset(p)
+    setLanding(at)
     setView(id)
     setFiles(incoming)
     setCategory(filter)
@@ -208,17 +289,20 @@ export default function Workbench({ initial, preset: initialPreset }) {
   }
   useEffect(() => {
     const sync = () => {
-      const view = getView(),
+      const { view, preset: linked, landing = '' } = readLocation(),
         key = savedForm()
-      // A preset link sets the form. Otherwise the saved form fills in the
-      // tool's matching document.
-      let p = routePreset()
+      // A document's link sets the form. Otherwise the saved form fills in
+      // the tool's matching document, except on a form's or size's page.
+      let p = linked
       if (p) storeForm(p.form)
-      else if ((p = formPreset(view, key)))
+      else if (!landing && (p = formPreset(view, key)))
         window.history.replaceState({}, '', targetPath(view, p))
+      if (location.pathname.startsWith('/presets/'))
+        window.history.replaceState({}, '', targetPath(view, p, landing))
       setFormKey(p?.form || key)
       setView(view)
       setPreset(p)
+      setLanding(landing)
       setRevision((v) => v + 1)
       setFiles([])
       setStaged(null)
@@ -240,13 +324,14 @@ export default function Workbench({ initial, preset: initialPreset }) {
     return () => window.removeEventListener('popstate', sync)
   }, [])
   useEffect(() => {
-    document.title =
-      (preset
-        ? preset.portal + ' ' + preset.label + ' · ' + requirements(preset)
-        : tool?.name || (view === 'workspace' ? brand.homeTitle : title)) +
-      ' · ' +
-      brand.name
-  }, [view, preset])
+    document.title = titleFor({
+      view,
+      exam,
+      size,
+      preset,
+      label: view === 'workspace' ? '' : views[view],
+    })
+  }, [view, preset, landing])
   const star = (slug) =>
     setFavorites((prev) => {
       const next = prev.includes(slug)
@@ -378,10 +463,17 @@ export default function Workbench({ initial, preset: initialPreset }) {
       nav(id)
     }
   }
+  // Opens one of the site's pages without a reload.
+  const go = (e, href) => {
+    if (!isPlainClick(e)) return
+    e.preventDefault()
+    const at = readLocation(new URL(href, location.href))
+    nav(at.view, [], 'All tools', at.preset, at.landing || '')
+  }
   function navButton(id, Icon, label, count) {
     return (
       <a
-        className={'nav-item ' + (view === id ? 'selected' : '')}
+        className={'nav-item ' + (section === id ? 'selected' : '')}
         href={targetPath(id)}
         onClick={(e) => link(e, id)}
         aria-current={view === id ? 'page' : undefined}
@@ -440,13 +532,14 @@ export default function Workbench({ initial, preset: initialPreset }) {
   const filtered = tools.filter(
     (t) => category === 'All tools' || category === t.category,
   )
-  const searchHits = [...tools, ...presetHits].filter((t) =>
+  const searchHits = [...tools, ...presetHits, ...sizeHits].filter((t) =>
     matchesSearch(query, t.name + ' ' + t.category + ' ' + t.description),
   )
   function openHit(t) {
-    const next = t.preset ? getTool(t.preset.tool) : t
+    const next = getTool(t.preset?.tool || t.size?.tool || t.slug)
     const carry = files.length && accepts(next, files) ? files : []
     if (t.preset) openPreset(t.preset, next.slug, carry)
+    else if (t.size) nav(next.slug, carry, 'All tools', undefined, 'size:' + t.slug)
     else nav(t.slug, carry)
   }
   useEffect(() => {
@@ -519,7 +612,8 @@ export default function Workbench({ initial, preset: initialPreset }) {
           <div className="nav-label">Workspace</div>
           {navButton('workspace', LayoutGrid, 'Overview')}
           {navButton('library', PencilRuler, 'Tool library')}
-          {navButton('presets', BookOpen, 'Forms', forms.length)}
+          {navButton('exams', BookOpen, 'Forms', forms.length)}
+          {navButton('kb', Ruler, 'KB sizes', sizePages.length)}
           {navButton('favorites', Star, 'Favorites', favorites.length)}
           {navButton('recent', Clock3, 'Recent exports')}
           <div className="nav-divider" />
@@ -588,8 +682,20 @@ export default function Workbench({ initial, preset: initialPreset }) {
             <a href="/" onClick={(e) => link(e, 'workspace')}>
               {brand.name}
             </a>
+            {crumbs.slice(1, -1).map(([label, href]) => (
+              <React.Fragment key={href}>
+                <ChevronRight size={13} className="crumb-middle" />
+                <a
+                  className="crumb-middle"
+                  href={href}
+                  onClick={(e) => go(e, href)}
+                >
+                  {label}
+                </a>
+              </React.Fragment>
+            ))}
             <ChevronRight size={13} />
-            <b>{view === 'workspace' ? 'Overview' : title}</b>
+            <b>{crumbs.at(-1)[0]}</b>
           </div>
           <div className="header-actions">
             <a
@@ -620,7 +726,8 @@ export default function Workbench({ initial, preset: initialPreset }) {
           </div>
         </header>
         <main className="content">
-          {view === 'presets' && <PresetLibrary open={openPreset} />}
+          {view === 'exams' && <PresetLibrary open={openPreset} go={go} />}
+          {view === 'kb' && <SizeHub go={go} />}
           {error && (
             <div role="alert" className="alert">
               {error}
@@ -700,9 +807,9 @@ export default function Workbench({ initial, preset: initialPreset }) {
                   </h2>
                 )}
                 <a
-                  href="/presets/"
+                  href="/exams/"
                   className="presets-link"
-                  onClick={(e) => link(e, 'presets')}
+                  onClick={(e) => link(e, 'exams')}
                 >
                   <BookOpen size={15} />
                   {forms.length} forms
@@ -728,6 +835,7 @@ export default function Workbench({ initial, preset: initialPreset }) {
               {cards(filtered)}
             </section>
           )}
+          {view === 'workspace' && <Shortcuts go={go} />}
           {view === 'favorites' && (
             <>
               <div className="page-heading">
@@ -881,9 +989,22 @@ export default function Workbench({ initial, preset: initialPreset }) {
               setFiles={setFiles}
               choose={() => picker.current.click()}
               onExport={record}
-              back={() => browseLibrary()}
+              heading={
+                exam ? (
+                  <ExamHeading page={exam} preset={preset} go={go} />
+                ) : (
+                  size && <SizeHeading page={size} />
+                )
+              }
+              defaults={size?.settings}
+              backLabel={exam ? 'All forms' : size ? 'All KB sizes' : undefined}
+              back={() =>
+                exam ? nav('exams') : size ? nav('kb') : browseLibrary()
+              }
             />
           )}
+          {tool && exam && <ExamGuide page={exam} go={go} />}
+          {tool && size && <SizeGuide page={size} go={go} />}
         </main>
       </div>
       {dragging && (

@@ -1,9 +1,22 @@
 ---
 import Page from '../../components/Page.astro'
 import { tools } from '../../registry.js'
+import { structuredData, toolPage } from '../../seo.js'
 export function getStaticPaths() {
-  return tools.map(tool => ({ params: {slug: tool.slug}, props: {tool} }))
+  return tools.map((tool) => ({ params: { slug: tool.slug }, props: { tool } }))
 }
 const { tool } = Astro.props
+const page = toolPage(tool)
 ---
-<Page initial={tool.slug} title={tool.name} description={tool.description} />
+<Page
+  initial={tool.slug}
+  title={page.title}
+  description={page.description}
+  jsonld={structuredData({
+    path: page.path,
+    name: tool.name,
+    description: page.description,
+    crumbs: page.crumbs,
+    app: true,
+  })}
+/>

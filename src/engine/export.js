@@ -9,7 +9,7 @@ export async function runTool(tool, files, settings, signal, progress) {
     file = files[0]
   if (+s.minKB > +s.maxKB)
     throw new Error('Minimum KB must be less than or equal to maximum KB.')
-  if (slug === 'name-date-stamp' && !s.name.trim())
+  if (slug === 'name-date-photo-maker' && !s.name.trim())
     throw new Error('Enter the name to print on the photo.')
   if (slug === 'redactor' && !s.masks.length)
     throw new Error(

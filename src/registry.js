@@ -66,8 +66,8 @@ export const tools = [
     suffix: 'bundle',
   },
   {
-    slug: 'signature-stacker',
-    name: 'Signature stacker',
+    slug: 'triple-signature-maker',
+    name: 'Triple signature maker',
     category: ink,
     description:
       'Stack three signature scans vertically in one size-limited JPEG.',
@@ -77,8 +77,8 @@ export const tools = [
     suffix: 'signatures',
   },
   {
-    slug: 'name-date-stamp',
-    name: 'Name & date stamp',
+    slug: 'name-date-photo-maker',
+    name: 'Name & date photo maker',
     category: photo,
     description: 'Print a name and date below your application photo.',
     action: 'Stamp photo',

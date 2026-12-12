@@ -1,0 +1,26 @@
+---
+import Page from '../components/Page.astro'
+import { sizePages, structuredData } from '../seo.js'
+// A page for each common KB target, such as /resize-photo-to-20kb/.
+export function getStaticPaths() {
+  return sizePages.map((page) => ({
+    params: { landing: page.slug },
+    props: { page },
+  }))
+}
+const { page } = Astro.props
+---
+<Page
+  initial={page.tool}
+  landing={'size:' + page.slug}
+  title={page.title}
+  description={page.description}
+  jsonld={structuredData({
+    path: page.path,
+    name: page.h1,
+    description: page.description,
+    crumbs: page.crumbs,
+    faq: page.faq,
+    app: true,
+  })}
+/>

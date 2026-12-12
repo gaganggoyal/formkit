@@ -1,0 +1,11 @@
+---
+import Page from '../../components/Page.astro'
+import { hubs, structuredData } from '../../seo.js'
+const hub = hubs.library
+---
+<Page
+  initial="library"
+  title={hub.title}
+  description={hub.description}
+  jsonld={structuredData({ path: hub.path, crumbs: hub.crumbs })}
+/>

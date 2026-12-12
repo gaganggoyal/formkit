@@ -4,11 +4,24 @@ import '@fontsource-variable/dm-sans/wght.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import '../styles/studio.css'
 import '../styles/tools.css'
+import '../styles/guides.css'
 import { brand } from '../brand.js'
-const {preset = '', initial = 'workspace', title = brand.homeTitle, description = brand.description} = Astro.props
-const fullTitle = title + ' · ' + brand.name
+import { titleFor } from '../seo.js'
+// `title` is the whole <title>, as titleFor gives it for the app's starting
+// state, so the app keeps it when it starts. `landing` names a form's or
+// size's page around the tool.
+const {
+  preset = '',
+  initial = 'workspace',
+  landing = '',
+  title = titleFor({ view: initial }),
+  description = brand.description,
+  jsonld = [],
+} = Astro.props
 const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : Astro.url.pathname + '/'
 const canonical = new URL(path, Astro.site).href
+// JSON in a script element must not close the element.
+const json = (item) => JSON.stringify(item).replace(/</g, '\\u003c')
 ---
 <!doctype html>
 <html lang="en">
@@ -16,6 +29,7 @@ const canonical = new URL(path, Astro.site).href
     <meta charset="utf-8"/>
     {import.meta.env.PROD && <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'none'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"/>}
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>{title}</title>
     <meta name="description" content={description}/>
     <meta name="theme-color" content="#f7f7f2"/>
     <meta name="application-name" content={brand.name}/>
@@ -26,7 +40,7 @@ const canonical = new URL(path, Astro.site).href
     <link rel="apple-touch-icon" href="/apple-touch-icon.png"/>
     <meta property="og:type" content="website"/>
     <meta property="og:site_name" content={brand.name}/>
-    <meta property="og:title" content={fullTitle}/>
+    <meta property="og:title" content={title}/>
     <meta property="og:description" content={description}/>
     <meta property="og:url" content={canonical}/>
     <meta property="og:image" content={new URL('/og-image.png', Astro.site).href}/>
@@ -34,10 +48,10 @@ const canonical = new URL(path, Astro.site).href
     <meta property="og:image:height" content="630"/>
     <meta property="og:image:alt" content={brand.name + ': ' + brand.homeTitle}/>
     <meta name="twitter:card" content="summary_large_image"/>
-    <title>{fullTitle}</title>
+    {jsonld.map((item) => <script is:inline type="application/ld+json" set:html={json(item)}/>)}
   </head>
   <body>
-    <Workbench initial={initial} preset={preset} client:load />
+    <Workbench initial={initial} preset={preset} landing={landing} client:load />
     <script>
       // With Data Saver on, the site skips the offline download.
       if (

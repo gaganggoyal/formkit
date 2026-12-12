@@ -15,22 +15,19 @@ async function listFiles(directory) {
 }
 
 // Files that only some documents need are cached when first used: HEIC
-// decoding, pdf.js character maps and image decoders, and preset pages, which
-// the app shell can render offline.
+// decoding, pdf.js character maps and image decoders, and the form, size,
+// and redirect pages, which the app shell can render offline.
 const optional = [
   /^_astro\/heic\.worker-[\w-]+\.js$/,
   /^pdf-resources\/(cmaps|wasm)\//,
-  /^presets\/[^/]+\/index\.html$/,
+  /^exams\/[^/]+\/index\.html$/,
+  /^(resize|compress)-[\w-]+\/index\.html$/,
 ]
+const redirect = /<meta http-equiv="refresh"/
 
 // Files for search engines, link previews, and missing pages are never cached.
-const skipped = new Set([
-  '404.html',
-  'og-image.png',
-  'robots.txt',
-  'sitemap.xml',
-  'sw.js',
-])
+const skipped = new Set(['404.html', 'og-image.png', 'robots.txt', 'sw.js'])
+const sitemap = /^sitemap[\w-]*\.xml$/
 
 // Only URLs shipped with this build enter the app cache. User files are never cached.
 export default function offline() {
@@ -49,12 +46,16 @@ export default function offline() {
         hash.update(template)
         for (const path of (await listFiles(root)).sort()) {
           const name = relative(root, path).split(sep).join('/')
-          if (skipped.has(name)) continue
+          if (skipped.has(name) || sitemap.test(name)) continue
           const url = '/' + name.replace(/index\.html$/, '')
+          const body = await readFile(path)
           hash.update(url)
-          hash.update(await readFile(path))
+          hash.update(body)
           urls.push(url)
-          if (!optional.some((pattern) => pattern.test(name))) core.push(url)
+          const later =
+            optional.some((pattern) => pattern.test(name)) ||
+            (name.endsWith('.html') && redirect.test(body.toString()))
+          if (!later) core.push(url)
         }
         const version = 'photosizekb-v1-' + hash.digest('hex').slice(0, 16)
         const worker = template

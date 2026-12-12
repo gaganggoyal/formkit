@@ -1,0 +1,234 @@
+/* Form and size pages: tabs for a form's uploads, and the guide below the
+   tool. Also the KB size hub and the home page's links to both. */
+.landing-heading .eyebrow {
+  color: #65517c;
+  font-weight: 600;
+}
+.doc-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 16px;
+}
+.doc-tabs a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid #d8d9d2;
+  border-radius: 8px;
+  background: #fcfcf9;
+  padding: 7px 12px;
+  font-size: 13px;
+  line-height: 1.3;
+  color: #3c403b;
+}
+.doc-tabs a:hover {
+  background: #f0efea;
+}
+.doc-tabs strong {
+  font-weight: 600;
+}
+.doc-tabs small {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.doc-tabs a.active {
+  background: #333534;
+  border-color: #333534;
+  color: white;
+}
+.doc-tabs a.active small {
+  color: #d6d6d0;
+}
+
+.guide {
+  display: grid;
+  gap: 16px;
+  max-width: 1010px;
+  margin-top: 30px;
+}
+.guide-section,
+.shortcuts > div {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 22px 24px;
+}
+.guide-section h2,
+.shortcuts h2 {
+  font-size: 18px;
+  letter-spacing: -0.5px;
+  font-weight: 650;
+  margin-bottom: 13px;
+}
+.guide-section p,
+.guide-list,
+.guide-steps {
+  font-size: 14px;
+  line-height: 1.65;
+  color: #3f423e;
+}
+.guide-list,
+.guide-steps {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-left: 20px;
+}
+.guide-list strong {
+  font-weight: 600;
+}
+.spec-table-wrap {
+  overflow-x: auto;
+}
+.spec-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.spec-table th,
+.spec-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.spec-table thead th {
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+}
+.spec-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.spec-table tbody th a {
+  color: #65517c;
+  font-weight: 600;
+}
+.spec-table tbody th a:hover {
+  text-decoration: underline;
+}
+.guide-source {
+  margin-top: 12px;
+}
+.guide-section .guide-source {
+  font-size: 13px;
+  color: var(--muted);
+}
+.guide-source a {
+  color: #65517c;
+  font-weight: 600;
+}
+.guide-source svg {
+  vertical-align: -1px;
+}
+.faq-item + .faq-item {
+  margin-top: 15px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.faq-item h3 {
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.2px;
+  margin-bottom: 5px;
+}
+.link-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.link-list.compact {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 175px), 1fr));
+}
+.link-list a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  height: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fcfcf9;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.link-list a:hover {
+  background: #f5f3f9;
+  border-color: #d9d1e6;
+}
+.link-list strong {
+  font-weight: 600;
+}
+.link-list small {
+  grid-row: 2;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.link-list svg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: #65517c;
+}
+
+.size-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+  gap: 15px;
+  align-items: start;
+}
+.size-group .panel-header {
+  background: #f5f3f9;
+  min-height: 48px;
+}
+.size-group .link-list {
+  grid-template-columns: 1fr;
+  padding: 14px;
+}
+
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 30px;
+}
+.chip-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.chip-links .text-button {
+  padding: 7px 6px;
+  font-weight: 600;
+}
+.chip-links .text-button:hover {
+  background: #efefe9;
+}
+
+@media (max-width: 930px) {
+  .shortcuts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 740px) {
+  .crumb-middle {
+    display: none;
+  }
+  .guide {
+    margin-top: 24px;
+  }
+  .guide-section,
+  .shortcuts > div {
+    padding: 18px 16px;
+  }
+}

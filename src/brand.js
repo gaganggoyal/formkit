@@ -6,5 +6,5 @@ export const brand = {
   support: 'https://buymeacoffee.com/photosizekb',
   homeTitle: 'Resize photos and signatures to exact KB',
   description:
-    'Resize photos and signatures to the exact KB and pixel size that exam, job, and visa forms ask for. It runs in your browser, so your files stay on your device.',
+    'Resize photos and signatures to the exact KB and pixel size that exam, job, and visa forms ask for. It runs in your browser, so files stay on your device.',
 }

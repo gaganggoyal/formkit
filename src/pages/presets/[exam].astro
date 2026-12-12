@@ -1,9 +1,0 @@
----
-import Page from '../../components/Page.astro'
-import { presets, requirements } from '../../presets.js'
-export function getStaticPaths(){
-  return presets.map(p => ({params:{exam:p.id}, props:{p}}))
-}
-const {p}=Astro.props
----
-<Page initial={p.tool} preset={p.id} title={p.portal+' '+p.label+' · '+requirements(p)} description={p.portal+' '+p.label+' · '+requirements(p)+'. '+(p.note||'Prepare and check this file locally.')}/>

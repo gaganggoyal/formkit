@@ -1,4 +1,10 @@
 ---
 import Page from '../components/Page.astro'
+import { privacyPage, structuredData } from '../seo.js'
 ---
-<Page initial="privacy" title="Privacy and offline processing" />
+<Page
+  initial="privacy"
+  title={privacyPage.title}
+  description={privacyPage.description}
+  jsonld={structuredData({ path: privacyPage.path, crumbs: privacyPage.crumbs })}
+/>

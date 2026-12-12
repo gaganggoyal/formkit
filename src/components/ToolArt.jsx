@@ -47,7 +47,7 @@ function Handles() {
 const scenes = {
   'compress-pdf': [Minimize2, '200 KB', 'sage'],
   'passport-photo': [ScanFace, '', 'blue'],
-  'signature-stacker': [PenLine, '', 'gold'],
+  'triple-signature-maker': [PenLine, '', 'gold'],
   'pdf-password': [LockKeyhole, 'PDF', 'rose'],
   declaration: [PenLine, '', 'lilac'],
   redactor: [Check, '', 'blue'],
@@ -68,7 +68,7 @@ function DocumentArt({ slug }) {
         <i />
       </div>
     )
-  if (slug === 'signature-stacker')
+  if (slug === 'triple-signature-maker')
     return (
       <div className="ink-stack">
         <Signature />
@@ -160,7 +160,7 @@ export default function ToolArt({ slug }) {
             </div>
           </>
         )}
-        {slug === 'name-date-stamp' && (
+        {slug === 'name-date-photo-maker' && (
           <div className="stamped-photo">
             <img src="/art/portrait-thumb.webp" alt="" />
             <b>A. SHARMA</b>

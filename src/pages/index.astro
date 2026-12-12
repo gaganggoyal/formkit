@@ -1,4 +1,13 @@
 ---
 import Page from '../components/Page.astro'
+import { brand } from '../brand.js'
+import { structuredData } from '../seo.js'
+const jsonld = structuredData({
+  path: '/',
+  name: brand.name,
+  description: brand.description,
+  app: true,
+  site: true,
+})
 ---
-<Page />
+<Page jsonld={jsonld} />

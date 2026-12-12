@@ -119,7 +119,7 @@
   background-color: #e9e2f2;
 }
 .art-passport-photo .art-scene,
-.art-signature-stacker .art-scene,
+.art-triple-signature-maker .art-scene,
 .art-packager .art-scene {
   display: grid;
   place-items: center;
@@ -823,7 +823,7 @@
   font-size: 12px;
   margin-bottom: 6px;
 }
-.art-name-date-stamp .stamped-photo img {
+.art-name-date-photo-maker .stamped-photo img {
   object-position: 50% 43%;
 }
 @media (max-width: 740px) {
