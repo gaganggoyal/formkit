@@ -193,13 +193,15 @@ test('a PDF under the form’s minimum is padded, and the stamp can keep the pho
 test('browser-only processing works offline, including exact KB, PDF, password and ZIP', async ({
   page,
   context,
+  baseURL,
 }) => {
   const unexpected = []
+  const site = new URL(baseURL).hostname
   context.on('request', (r) => {
     const u = new URL(r.url())
     if (
       r.method() !== 'GET' ||
-      (u.protocol.startsWith('http') && u.hostname !== '127.0.0.1')
+      (u.protocol.startsWith('http') && u.hostname !== site)
     )
       unexpected.push(r.url())
   })

@@ -23,33 +23,44 @@ The static site is generated in `dist/`. On the first visit, the production serv
 
 ## Tests
 
-Run the unit tests with `npm test`. Install Chromium once with `npx playwright install chromium` and run `npm run check` for unit tests, the production build, and browser tests. The browser suite starts a temporary preview on port 4378. Set `CHROMIUM_PATH` to use an existing Chromium executable.
+Run the unit tests with `npm test`. Install Chromium once with `npx playwright install chromium` and run `npm run check` for unit tests, the production build, and browser tests. The browser suite starts a temporary preview on port 4378. `npm run test:live` runs it against the live site instead. Set `CHROMIUM_PATH` to use an existing Chromium executable.
 
 ## Deploy
 
-photosizekb.com and www.photosizekb.com point to the VPS, which serves the site with Caddy. `deploy/Caddyfile` is the site configuration: HTTPS certificates, the redirect from www, security and cache headers, compression, and the 404 page.
+photosizekb.com and www.photosizekb.com point to a VPS where an edge Caddy handles HTTPS for every site on the server. PhotoSizeKB runs behind it in its own small Caddy container, `photosizekb-web`, which serves the files in `/var/www/photosizekb.com`. A release only replaces those files, so it never restarts the edge or the container.
 
-One-time setup on the server. The SSH user needs write access to the web root, and the server needs `rsync`.
+- `deploy/Caddyfile` configures the site's web server: security and cache headers, file types, and the 404 page.
+- `deploy/docker-compose.yml` runs `photosizekb-web`. It publishes no ports and joins the edge's Docker network, which `EDGE_NETWORK` in a `.env` file next to it names.
+- `deploy/edge.caddy` has the blocks for the edge's Caddyfile: the redirect from www, compression, and the proxy to `photosizekb-web`.
 
-```sh
-sudo mkdir -p /var/www/photosizekb.com
-sudo chown "$USER" /var/www/photosizekb.com
-```
-
-Copy `deploy/Caddyfile` to `/etc/caddy/photosizekb.caddy` and add `import /etc/caddy/photosizekb.caddy` to `/etc/caddy/Caddyfile`, or paste its two site blocks there in place of any existing photosizekb.com block. Then check the configuration and reload Caddy, which obtains the certificates.
+One-time setup on the server, after copying `deploy/Caddyfile` and `deploy/docker-compose.yml` to `/root/photosizekb`:
 
 ```sh
-sudo caddy validate --config /etc/caddy/Caddyfile
-sudo systemctl reload caddy
+mkdir -p /var/www/photosizekb.com
+cd /root/photosizekb
+echo 'EDGE_NETWORK=<edge network>' > .env
+docker compose up -d
 ```
 
-To release, run this from the repository:
+Then add the blocks in `deploy/edge.caddy` to the edge's Caddyfile, and validate and reload the edge, which obtains the certificates:
+
+```sh
+docker exec <edge container> caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+docker exec <edge container> caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+```
+
+After changing `deploy/Caddyfile`, copy it to `/root/photosizekb` and run `docker restart photosizekb-web`.
+
+To release, run this from the repository, then check the live site:
 
 ```sh
 DEPLOY_HOST=user@photosizekb.com npm run deploy
+npm run test:live
 ```
 
 `npm run deploy` runs `npm run check`, then `scripts/deploy.sh` copies `dist/` to `/var/www/photosizekb.com` with rsync over SSH. Set `DEPLOY_PATH` for another directory. Hashed files in `/_astro/` from earlier releases stay on the server, so pages that are already open keep working. Every other file is replaced at the end of the transfer. To remove hashed files from releases more than 30 days old, run `find /var/www/photosizekb.com/_astro -type f -mtime +30 -delete` on the server right after a deploy.
+
+`npm run test:live` runs the browser tests against https://photosizekb.com instead of a local preview. To test another address, set `BASE_URL`, as in `BASE_URL=https://example.com npm run test:browser`.
 
 The pages' Content-Security-Policy blocks third-party scripts and network requests, so analytics or ad code will not run unless the policy in `src/components/Page.astro` and `deploy/Caddyfile` changes.
 

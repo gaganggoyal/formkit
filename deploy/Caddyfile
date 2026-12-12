@@ -1,16 +1,15 @@
-# Caddy site configuration for photosizekb.com. Add it to the server's
-# Caddyfile, or save it as /etc/caddy/photosizekb.caddy and add the line
-#   import /etc/caddy/photosizekb.caddy
-# Then run `caddy validate --config /etc/caddy/Caddyfile` and reload Caddy.
-# Caddy obtains and renews the HTTPS certificates for both names.
-
-www.photosizekb.com {
-	redir https://photosizekb.com{uri} permanent
+# PhotoSizeKB's web server. It runs in the photosizekb-web container
+# (deploy/docker-compose.yml) and serves the build in /srv over plain HTTP
+# on the server's shared Docker network. The edge Caddy in front of it
+# handles HTTPS, the redirect from www, and compression (deploy/edge.caddy).
+# After changing this file, restart the container.
+{
+	auto_https off
+	admin off
 }
 
-photosizekb.com {
-	root * /var/www/photosizekb.com
-	encode zstd gzip
+:80 {
+	root * /srv
 
 	# Build files have a content hash in their names and never change.
 	@hashed path /_astro/*

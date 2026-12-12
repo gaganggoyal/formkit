@@ -1,0 +1,14 @@
+# Blocks for the Caddyfile of the server's edge Caddy, which handles HTTPS
+# for every site on the server and obtains the certificates for both names.
+# Add them once and reload the edge; releases never change them. The site's
+# own headers come from deploy/Caddyfile, so none are set here.
+
+www.photosizekb.com {
+	redir https://photosizekb.com{uri} permanent
+}
+
+photosizekb.com {
+	encode zstd gzip
+	reverse_proxy photosizekb-web:80
+	header -Server
+}

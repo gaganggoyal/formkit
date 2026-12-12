@@ -1,7 +1,8 @@
 #!/bin/sh
 # Copies the production build in dist/ to the server for photosizekb.com:
 #   DEPLOY_HOST=user@photosizekb.com npm run deploy
-# DEPLOY_PATH defaults to /var/www/photosizekb.com, the root in deploy/Caddyfile.
+# DEPLOY_PATH defaults to /var/www/photosizekb.com, the folder that the
+# photosizekb-web container serves (deploy/docker-compose.yml).
 set -eu
 host="${DEPLOY_HOST:?Set DEPLOY_HOST to the SSH login for the server, such as deploy@photosizekb.com}"
 path="${DEPLOY_PATH:-/var/www/photosizekb.com}"

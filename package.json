@@ -9,6 +9,7 @@
     "preview": "astro preview",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "playwright test",
+    "test:live": "BASE_URL=https://photosizekb.com playwright test",
     "check": "npm test && npm run build && npm run test:browser",
     "deploy": "npm run check && sh scripts/deploy.sh"
   },

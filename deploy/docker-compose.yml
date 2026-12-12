@@ -1,0 +1,23 @@
+# PhotoSizeKB's web server: a small Caddy that serves the build in
+# /var/www/photosizekb.com with the headers in ./Caddyfile. It publishes no
+# host ports. It joins the Docker network of the server's edge Caddy, which
+# handles HTTPS and proxies photosizekb.com to photosizekb-web:80.
+# A release replaces the files in /var/www/photosizekb.com (npm run deploy)
+# and needs no restart.
+services:
+  photosizekb-web:
+    image: caddy:2-alpine
+    container_name: photosizekb-web
+    restart: unless-stopped
+    volumes:
+      - /var/www/photosizekb.com:/srv:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    networks:
+      - edge
+
+networks:
+  # The edge's existing network, named by EDGE_NETWORK in .env. External,
+  # so `docker compose down` here never deletes it.
+  edge:
+    name: ${EDGE_NETWORK:?Set EDGE_NETWORK in .env to the Docker network of the edge Caddy}
+    external: true
