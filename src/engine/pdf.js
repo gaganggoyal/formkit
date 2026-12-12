@@ -9,9 +9,12 @@ export async function makePdf(files, settings, signal) {
     const surface = drawImage(image, image.naturalWidth, image.naturalHeight)
     const jpeg = await encode(surface, 'image/jpeg', 0.92)
     const embedded = await output.embedJpg(await jpeg.arrayBuffer())
+    // A4 pages follow each image's orientation so landscape scans fill them.
     const size =
       settings.paper === 'A4'
-        ? PageSizes.A4
+        ? embedded.width > embedded.height
+          ? [PageSizes.A4[1], PageSizes.A4[0]]
+          : PageSizes.A4
         : [embedded.width * 0.75, embedded.height * 0.75]
     const page = output.addPage(size)
     const margin = settings.paper === 'A4' ? 24 : 0

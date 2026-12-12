@@ -1,0 +1,54 @@
+# Caddy site configuration for photosizekb.com. Add it to the server's
+# Caddyfile, or save it as /etc/caddy/photosizekb.caddy and add the line
+#   import /etc/caddy/photosizekb.caddy
+# Then run `caddy validate --config /etc/caddy/Caddyfile` and reload Caddy.
+# Caddy obtains and renews the HTTPS certificates for both names.
+
+www.photosizekb.com {
+	redir https://photosizekb.com{uri} permanent
+}
+
+photosizekb.com {
+	root * /var/www/photosizekb.com
+	encode zstd gzip
+
+	# Build files have a content hash in their names and never change.
+	@hashed path /_astro/*
+	header @hashed {
+		Cache-Control "public, max-age=31536000, immutable"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'"
+	}
+	# Browsers check the service worker for updates on every visit.
+	@worker path /sw.js
+	header @worker {
+		Cache-Control "no-cache"
+		Content-Security-Policy "default-src 'self'; connect-src 'self'"
+	}
+	# Pages and other files are revalidated, so a release shows at once.
+	@other not path /_astro/* /sw.js
+	header @other {
+		Cache-Control "no-cache"
+		Content-Security-Policy "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Referrer-Policy "no-referrer"
+		X-Content-Type-Options "nosniff"
+	}
+	# Module workers and WebAssembly fail to load with a generic type.
+	@module path *.mjs
+	header @module Content-Type "text/javascript; charset=utf-8"
+	@wasm path *.wasm
+	header @wasm Content-Type "application/wasm"
+	@manifest path *.webmanifest
+	header @manifest Content-Type "application/manifest+json"
+
+	file_server
+	handle_errors {
+		@missing expression {err.status_code} == 404
+		handle @missing {
+			rewrite * /404.html
+			file_server
+		}
+	}
+}

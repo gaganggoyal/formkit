@@ -7,7 +7,7 @@ export default defineConfig({
   workers: 1,
   use: {
     baseURL,
-    launchOptions: { executablePath: process.env.FORMKIT_BROWSER },
+    launchOptions: { executablePath: process.env.CHROMIUM_PATH },
   },
   webServer: {
     command: 'npm run preview -- --host 127.0.0.1 --port 4378',

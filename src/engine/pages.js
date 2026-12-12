@@ -1,13 +1,19 @@
 import { PDFDocument, degrees } from 'pdf-lib'
 import { zipSync } from 'fflate'
+import { isSigned, openPdf } from './pdf-open.js'
 
 export async function organize(files, order, separate, signal) {
   if (!order.length) throw new Error('Keep at least one page.')
   const sources = new Map()
+  let signed = false
   for (const index of new Set(order.map((item) => item.file))) {
     signal.throwIfAborted()
-    sources.set(index, await PDFDocument.load(await files[index].arrayBuffer()))
+    signed ||= isSigned(new Uint8Array(await files[index].arrayBuffer()))
+    sources.set(index, await openPdf(files[index]))
   }
+  const note = signed
+    ? 'Digital signatures in the source PDFs do not carry over to this copy. Upload a signed original separately if the portal verifies it.'
+    : undefined
   const result = await PDFDocument.create()
   const archive = {}
   // Copy a source in one pass to reuse embedded fonts and images across its pages.
@@ -42,9 +48,11 @@ export async function organize(files, order, separate, signal) {
       }),
       count: order.length,
       name: 'split-pages.zip',
+      note,
     }
   return {
     blob: new Blob([await result.save()], { type: 'application/pdf' }),
     pages: order.length,
+    note,
   }
 }

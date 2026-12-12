@@ -294,6 +294,7 @@ kbd {
   letter-spacing: -2.4px;
   line-height: 1.1;
   margin: 9px 0 8px;
+  text-wrap: balance;
 }
 .heading-dot {
   color: #9271bf;

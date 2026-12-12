@@ -1,0 +1,51 @@
+---
+import '@fontsource-variable/dm-sans/wght.css'
+import '../styles/studio.css'
+import { brand } from '../brand.js'
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <meta name="robots" content="noindex"/>
+    <meta name="theme-color" content="#f7f7f2"/>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml"/>
+    <title>Page not found · {brand.name}</title>
+  </head>
+  <body>
+    <main class="not-found">
+      <a class="brand" href="/"><img src="/icon.svg" alt=""/><span>PhotoSize<b>KB</b></span></a>
+      <div class="page-heading">
+        <h1>Page not found<span class="heading-dot">.</span></h1>
+        <p>This address doesn’t match a page. It may have moved, or the link may be incomplete.</p>
+      </div>
+      <div class="not-found-links">
+        <a class="button primary" href="/">Go to the workspace</a>
+        <a class="button secondary" href="/presets/">Find your form</a>
+      </div>
+    </main>
+  </body>
+</html>
+<style>
+  .not-found {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 24px 24px 80px;
+  }
+  .not-found .page-heading {
+    margin-top: 48px;
+  }
+  .not-found-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .secondary {
+    border: 1px solid #d8d9d2;
+    background: #fcfcf9;
+  }
+  .secondary:hover {
+    background: #f0efea;
+  }
+</style>

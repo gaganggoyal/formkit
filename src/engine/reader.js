@@ -87,7 +87,8 @@ export const inspectPdf = (file, job, signal) =>
     }
     const { info, metadata } = await doc.getMetadata()
     const fields = { ...info, ...(info.Custom || {}) }
-    for (const [name, value] of Object.entries(metadata?.getAll() || {}))
+    // pdf.js exposes XMP metadata as an iterable of [name, value] pairs.
+    for (const [name, value] of metadata ?? [])
       fields[name] = Array.isArray(value) ? value.join(', ') : value
     return resumeReport(lines.join('\n\n'), fields, doc.numPages, job)
   })
@@ -126,37 +127,75 @@ export function processPdf(file, slug, s, signal, progress) {
       const blob = await raster(doc, 2200, 0.96, s.masks, signal, progress)
       return { pages, blob }
     }
-    const max = +s.maxKB * 1024,
-      min = +s.minKB * 1024
-    if (file.size <= max) {
-      if (file.size < min)
+    // Aim for a size that passes whether a portal counts 1,000 or 1,024
+    // bytes per KB. A file that fits the 1,024-byte reading is kept as is.
+    const { sizeWindow } = await import('./jpeg.mjs')
+    const { openPdf, padPdf, isSigned } = await import('./pdf-open.js')
+    const { min, max } = sizeWindow(+s.minKB, +s.maxKB)
+    const floor = +s.minKB * 1024,
+      ceiling = +s.maxKB * 1024
+    const signed = isSigned(new Uint8Array(await file.arrayBuffer()))
+    const kept = signed ? ' Its digital signature is unchanged.' : ''
+    const extended = signed
+      ? ' The digital signature still covers the original content. Some signature checkers list the padding as a later change.'
+      : ''
+    const lost = signed
+      ? ' This copy no longer carries the original digital signature. Upload the original if the portal verifies signatures.'
+      : ''
+    const padded = async (source, note) => {
+      const blob = await padPdf(source, min)
+      if (blob.size > Math.max(max, ceiling))
         throw new Error(
-          'This file is already below the preset minimum. Use a higher-resolution scan.',
+          'This size range is too narrow for padding. Widen the KB range.',
         )
+      return { blob, pages, note }
+    }
+    // Lossless results that only fit the 1,024-byte reading are kept rather
+    // than turning the pages into images.
+    const over = (size) =>
+      size > max
+        ? ' It is over ' +
+          s.maxKB +
+          ' KB for portals that count 1,000 bytes per KB. Lower the maximum KB to compress it further.'
+        : ''
+    if (file.size >= floor && file.size <= ceiling)
       return {
         blob: file,
         pages,
-        note: 'The original file already fits. It was kept intact.',
+        note:
+          'The original file already fits. It was kept intact.' +
+          over(file.size) +
+          kept,
       }
-    }
-    const { PDFDocument } = await import('pdf-lib')
-    const clean = await PDFDocument.load(await file.arrayBuffer(), {
-      updateMetadata: false,
-    })
+    if (file.size < floor)
+      return padded(
+        file,
+        'Invisible padding after the original bytes brings the file up to the minimum. The pages are unchanged.' +
+          extended,
+      )
+    const clean = await openPdf(file, { updateMetadata: false })
     const compact = new Blob([await clean.save({ useObjectStreams: true })], {
       type: 'application/pdf',
     })
-    if (compact.size <= max && compact.size >= min)
+    if (compact.size <= ceiling && compact.size >= min)
       return {
         blob: compact,
         pages,
-        note: 'The PDF fits with the original page content.',
+        note:
+          'The PDF fits with the original page content.' +
+          over(compact.size) +
+          lost,
       }
+    if (compact.size < min)
+      return padded(
+        compact,
+        'The PDF fits with the original page content. Invisible padding brings it up to the minimum.' +
+          lost,
+      )
     if (!s.flatten)
       throw new Error(
         'To meet this limit, allow image-only pages or increase the maximum size.',
       )
-    let small = false
     for (const [edge, quality] of [
       [2200, 0.9],
       [1900, 0.82],
@@ -170,20 +209,12 @@ export function processPdf(file, slug, s, signal, progress) {
     ]) {
       const blob = await raster(doc, edge, quality, null, signal, progress, max)
       if (!blob) continue
-      if (blob.size < min) {
-        small = true
-        break
-      }
-      return {
-        blob,
-        pages,
-        note: 'Image-only PDF. Check small text and seals before submitting.',
-      }
+      const note =
+        'Image-only PDF. Check small text and seals before submitting.' + lost
+      return blob.size < min ? padded(blob, note) : { blob, pages, note }
     }
     throw new Error(
-      small
-        ? 'This scan falls below the minimum after compression. Try a higher-resolution source.'
-        : 'This target would make the pages too small to read. Split the document or increase the KB limit.',
+      'This target would make the pages too small to read. Split the document or increase the KB limit.',
     )
   })
 }

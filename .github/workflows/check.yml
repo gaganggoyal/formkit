@@ -1,4 +1,4 @@
-name: Check FormKit Studio
+name: Check PhotoSizeKB
 on: [push, pull_request]
 permissions:
   contents: read

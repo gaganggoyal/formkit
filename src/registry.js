@@ -97,7 +97,8 @@ export const tools = [
     slug: 'pdf-password',
     name: 'PDF password',
     category: pdf,
-    description: 'Protect a PDF or unlock a copy using its current password.',
+    description:
+      'Protect a PDF, or unlock a copy and remove its editing restrictions.',
     action: 'Protect PDF',
     pdf: true,
     suffix: 'protected',

@@ -1,7 +1,8 @@
 import React from 'react'
 import { getPreset, presetSettings, presets } from '../presets.js'
-import { Source, PresetSelect } from './Presets.jsx'
+import { Source, FormSelect } from './Presets.jsx'
 import { sampleJob } from './Samples.js'
+import { dateFormats, formatDate } from '../engine/stamp.js'
 
 export function initialSettings(slug, preset) {
   const base = {
@@ -17,6 +18,8 @@ export function initialSettings(slug, preset) {
     quality: 90,
     name: '',
     date: '',
+    dateFormat: dateFormats[0],
+    strip: 'below',
     paper: 'A4',
     zoom: 100,
     panX: 0,
@@ -110,7 +113,7 @@ export default function Settings({ tool, s, update, choosePreset, files }) {
     <>
       {presetTool && (
         <>
-          <PresetSelect value={s.preset} tool={slug} onPick={choosePreset} />
+          <FormSelect value={s.preset} tool={slug} onPick={choosePreset} />
           {preset && <Source preset={preset} />}
         </>
       )}
@@ -202,8 +205,9 @@ export default function Settings({ tool, s, update, choosePreset, files }) {
           )}
           {dimensions && (
             <p className="field-help">
-              JPEG · 1 KB = 1,024 bytes. For an exact size, enter the same
-              minimum and maximum. A JPEG comment fills any shortfall.
+              The JPEG is sized to pass whether a portal counts 1 KB as 1,000
+              or 1,024 bytes. Enter the same minimum and maximum for an exact
+              size of 1,024 bytes per KB. A JPEG comment fills any shortfall.
             </p>
           )}
         </>
@@ -229,8 +233,8 @@ export default function Settings({ tool, s, update, choosePreset, files }) {
             </select>
           </label>
           <p className="field-help">
-            The PNG is cropped around the detected ink. Increase sensitivity for
-            lighter strokes.
+            The PNG is cropped around the detected ink. Small specks away from
+            the strokes are removed. Increase sensitivity for lighter strokes.
           </p>
         </>
       )}
@@ -258,9 +262,28 @@ export default function Settings({ tool, s, update, choosePreset, files }) {
             Photo date
             <input required type="date" {...bind('date')} />
           </label>
+          <label>
+            Date format
+            <select {...bind('dateFormat')}>
+              {dateFormats.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Strip position
+            <select {...bind('strip')}>
+              <option value="below">Below the photo (adds height)</option>
+              <option value="over">Over the bottom of the photo</option>
+            </select>
+          </label>
           <p className="field-help">
-            The white strip increases the image height. Use Photo resizer
-            afterwards to set a final size.
+            {s.date && 'Prints ' + formatDate(s.date, s.dateFormat) + '. '}
+            {s.strip === 'over'
+              ? 'The strip covers the bottom of the photo and keeps its size.'
+              : 'The white strip increases the image height. Use Photo resizer afterwards to set a final size.'}
           </p>
         </>
       )}
@@ -274,7 +297,8 @@ export default function Settings({ tool, s, update, choosePreset, files }) {
             </select>
           </label>
           <p className="field-help">
-            Each image becomes one page. Use the arrows to change their order.
+            Each image becomes one page, turned to match a landscape image. Use
+            the arrows to change their order.
           </p>
         </>
       )}
@@ -283,7 +307,10 @@ export default function Settings({ tool, s, update, choosePreset, files }) {
           {toggle('flatten', 'Allow image-only pages if needed')}
           <p className="field-help">
             The compressor tries to keep text first. Image-only pages flatten
-            forms and lose selectable text and digital signatures.
+            forms and lose selectable text. A PDF below the minimum gets
+            invisible padding after its original bytes. Any saved copy loses a
+            digital signature, so upload the original if a portal verifies
+            it.
           </p>
         </>
       )}
@@ -322,7 +349,7 @@ export default function Settings({ tool, s, update, choosePreset, files }) {
           <label>
             {s.mode === 'protect' ? 'New password' : 'Current password'}
             <input
-              required
+              required={s.mode === 'protect'}
               type="password"
               autoComplete="off"
               {...bind('password')}
@@ -340,6 +367,8 @@ export default function Settings({ tool, s, update, choosePreset, files }) {
             </label>
           )}
           <p className="field-help">
+            {s.mode === 'unlock' &&
+              'Leave the password empty if the PDF opens without one but blocks editing or printing. '}
             The password is used locally and stays out of your export history.
           </p>
         </>

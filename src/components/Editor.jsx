@@ -106,6 +106,7 @@ export default function Editor({
   back,
   preset,
   replacePreset,
+  rememberForm,
   star,
   saved,
   ...actions
@@ -153,8 +154,10 @@ export default function Editor({
     setSettings((prev) => ({ ...prev, ...patch }))
     if (patch.preset === '' && preset) replacePreset('')
   }
+  // Frames the sample portrait for square and portrait photo presets.
   function sampleFrame(id) {
-    return id === 'us-visa-digital-photo'
+    const p = getPreset(id)
+    return p && p.width === p.height
       ? { zoom: 110, panX: 0, panY: -3, angle: 0 }
       : { zoom: 163, panX: 0, panY: -3, angle: 0 }
   }
@@ -176,6 +179,7 @@ export default function Editor({
           },
     )
     replacePreset(id)
+    rememberForm(p ? p.form : '')
   }
   useEffect(() => {
     const controller = new AbortController()

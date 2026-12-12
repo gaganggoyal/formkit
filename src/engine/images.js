@@ -1,43 +1,50 @@
 import { canvas, decodeImage, drawImage, encode } from './files.js'
 import { framedImage, paintMasks } from './geometry.js'
-import { finalizeJpeg } from './jpeg.mjs'
+import { findInk, inkRegions, signatureRegions } from './ink.js'
+import { finalizeJpeg, sizeWindow } from './jpeg.mjs'
+import { formatDate } from './stamp.js'
 
+// Uses the highest quality that fits. If the image cannot fit a size that
+// passes both KB readings, the 1,024-byte reading is used.
 export async function fitJpeg(surface, minKB, maxKB, dpi) {
-  const min = minKB * 1024,
-    max = maxKB * 1024
-  let lo = 0.01,
-    hi = 0.98,
-    best
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const quality = attempt === 0 ? hi : attempt === 1 ? lo : (lo + hi) / 2
-    const blob = await encode(surface, 'image/jpeg', quality)
-    let output
-    if (blob.size <= max) {
-      try {
-        output = finalizeJpeg(
-          new Uint8Array(await blob.arrayBuffer()),
-          dpi,
-          min,
-          max,
-        )
-      } catch (error) {
-        if (!(error instanceof RangeError)) throw error
+  const windows = [sizeWindow(minKB, maxKB)]
+  if (windows[0].max !== maxKB * 1024)
+    windows.push({ min: minKB * 1024, max: maxKB * 1024 })
+  for (const { min, max } of windows) {
+    let lo = 0.01,
+      hi = 0.98,
+      best
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const quality =
+        attempt === 0 ? hi : attempt === 1 ? lo : (lo + hi) / 2
+      const blob = await encode(surface, 'image/jpeg', quality)
+      let output
+      if (blob.size <= max) {
+        try {
+          output = finalizeJpeg(
+            new Uint8Array(await blob.arrayBuffer()),
+            dpi,
+            min,
+            max,
+          )
+        } catch (error) {
+          if (!(error instanceof RangeError)) throw error
+        }
+      }
+      if (output) {
+        best = output
+        if (attempt === 0) break
+        lo = quality
+      } else {
+        if (attempt === 1) break
+        hi = quality
       }
     }
-    if (output) {
-      best = output
-      if (attempt === 0) break
-      lo = quality
-    } else {
-      if (attempt === 1) break
-      hi = quality
-    }
+    if (best) return new Blob([best], { type: 'image/jpeg' })
   }
-  if (!best)
-    throw new Error(
-      'This image cannot fit the requested file size at these dimensions. Increase the maximum KB or choose smaller dimensions.',
-    )
-  return new Blob([best], { type: 'image/jpeg' })
+  throw new Error(
+    'This image cannot fit the requested file size at these dimensions. Increase the maximum KB or choose smaller dimensions.',
+  )
 }
 
 function cleanSignature(image, sensitivity, transparent) {
@@ -47,53 +54,26 @@ function cleanSignature(image, sensitivity, transparent) {
   const surface = drawImage(image, width, height)
   const ctx = surface.getContext('2d', { willReadFrequently: true })
   const pixels = ctx.getImageData(0, 0, width, height)
-  const data = pixels.data,
-    stride = width + 1
-  const summed = new Uint32Array(stride * (height + 1))
-  for (let y = 0; y < height; y++) {
-    let row = 0
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4
-      row += Math.round(
-        0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2],
-      )
-      summed[(y + 1) * stride + x + 1] = summed[y * stride + x + 1] + row
-    }
-  }
-  const radius = Math.max(10, Math.round(Math.min(width, height) / 12))
-  let left = width,
-    right = -1,
-    top = height,
-    bottom = -1
-  for (let y = 0; y < height; y++) {
-    const a = Math.max(0, y - radius),
-      b = Math.min(height, y + radius + 1)
-    for (let x = 0; x < width; x++) {
-      const l = Math.max(0, x - radius),
-        r = Math.min(width, x + radius + 1)
-      const avg =
-        (summed[b * stride + r] -
-          summed[a * stride + r] -
-          summed[b * stride + l] +
-          summed[a * stride + l]) /
-        ((b - a) * (r - l))
-      const i = (y * width + x) * 4
-      const light = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114
-      const ink = light < avg - (54 - sensitivity * 0.47) || light < 35
-      if (ink) {
-        left = Math.min(left, x)
-        right = Math.max(right, x)
-        top = Math.min(top, y)
-        bottom = Math.max(bottom, y)
-      }
-      data[i] = data[i + 1] = data[i + 2] = ink ? 18 : 255
-      data[i + 3] = !ink && transparent ? 0 : 255
-    }
-  }
-  if (right < left)
+  const data = pixels.data
+  const light = new Uint8Array(width * height)
+  for (let p = 0; p < light.length; p++)
+    light[p] = Math.round(
+      0.299 * data[p * 4] + 0.587 * data[p * 4 + 1] + 0.114 * data[p * 4 + 2],
+    )
+  const { mask, weight } = findInk(light, width, height, sensitivity)
+  const { labels, regions } = inkRegions(mask, width, height, weight)
+  if (!regions.length)
     throw new Error(
       'No ink was found. Increase sensitivity or use a clearer signature photo.',
     )
+  const { keep, box } = signatureRegions(regions, width, height)
+  for (let p = 0; p < mask.length; p++) {
+    const ink = keep[labels[p]] === 1,
+      i = p * 4
+    data[i] = data[i + 1] = data[i + 2] = ink ? 18 : 255
+    data[i + 3] = !ink && transparent ? 0 : 255
+  }
+  const { left, right, top, bottom } = box
   ctx.putImageData(pixels, 0, 0)
   const pad = Math.max(4, Math.round((right - left + 1) * 0.025))
   const crop = canvas(right - left + 1 + pad * 2, bottom - top + 1 + pad * 2)
@@ -181,22 +161,31 @@ export async function processImage(file, slug, settings) {
     } else if (slug === 'name-date-stamp') {
       const font = Math.max(12, Math.round(width * 0.047))
       const stripHeight = Math.ceil(font * 3.1)
-      surface = canvas(width, height + stripHeight)
+      // The strip goes below the photo, or over its bottom to keep the size.
+      const over = settings.strip === 'over'
+      const top = over ? Math.max(0, height - stripHeight) : height
+      surface = canvas(width, over ? height : height + stripHeight)
       const ctx = surface.getContext('2d')
       ctx.fillStyle = 'white'
       ctx.fillRect(0, 0, width, surface.height)
       ctx.drawImage(img, 0, 0)
+      ctx.fillRect(0, top, width, surface.height - top)
       ctx.fillStyle = '#171717'
       ctx.font = 'bold ' + font + 'px sans-serif'
       ctx.textAlign = 'center'
       ctx.fillText(
         settings.name.trim(),
         width / 2,
-        height + font * 1.2,
+        top + font * 1.2,
         width * 0.94,
       )
       ctx.font = Math.max(10, font * 0.8) + 'px sans-serif'
-      ctx.fillText(settings.date, width / 2, height + font * 2.4, width * 0.94)
+      ctx.fillText(
+        formatDate(settings.date, settings.dateFormat),
+        width / 2,
+        top + font * 2.4,
+        width * 0.94,
+      )
       blob = await encode(surface, 'image/jpeg', 0.94)
     } else {
       surface = drawImage(img, width, height)

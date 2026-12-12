@@ -1,6 +1,6 @@
-# FormKit Studio
+# PhotoSizeKB
 
-A local-first workbench for application photos, signatures, and PDFs. Astro generates static pages and React handles file intake, editing, and downloads in the browser.
+[photosizekb.com](https://photosizekb.com) resizes photos, signatures, and PDFs to the exact KB and pixel size that exam, job, and visa forms ask for. Astro generates static pages and React handles file intake, editing, and downloads in the browser, so files stay on the device.
 
 ## Run locally
 
@@ -19,46 +19,82 @@ npm run build
 npm run preview
 ```
 
-The static site is generated in `dist/`. The production service worker caches the studio for offline use after the first visit. Localhost and HTTPS support service workers. A static host can serve this directory at the origin root. The included `_headers` file is compatible with Cloudflare Pages.
+The static site is generated in `dist/`. On the first visit, the production service worker caches the core files, about 5.5 MB. The HEIC decoder, pdf.js character maps and image decoders, and preset pages are cached when they first load, and a preset page that was never opened renders offline from the cached app shell. With Data Saver on, the service worker is not registered. Localhost and HTTPS support service workers. Serve this directory at the origin root. The build also writes `sitemap.xml`, `robots.txt`, and `404.html`, and each page has a canonical link and a link preview image for the address in `src/brand.js`.
 
 ## Tests
 
-Run the unit tests with `npm test`. Install Chromium once with `npx playwright install chromium` and run `npm run check` for unit tests, the production build, and browser tests. The browser suite starts a temporary preview on port 4378. Set `FORMKIT_BROWSER` to use an existing Chromium executable.
+Run the unit tests with `npm test`. Install Chromium once with `npx playwright install chromium` and run `npm run check` for unit tests, the production build, and browser tests. The browser suite starts a temporary preview on port 4378. Set `CHROMIUM_PATH` to use an existing Chromium executable.
+
+## Deploy
+
+photosizekb.com and www.photosizekb.com point to the VPS, which serves the site with Caddy. `deploy/Caddyfile` is the site configuration: HTTPS certificates, the redirect from www, security and cache headers, compression, and the 404 page.
+
+One-time setup on the server. The SSH user needs write access to the web root, and the server needs `rsync`.
+
+```sh
+sudo mkdir -p /var/www/photosizekb.com
+sudo chown "$USER" /var/www/photosizekb.com
+```
+
+Copy `deploy/Caddyfile` to `/etc/caddy/photosizekb.caddy` and add `import /etc/caddy/photosizekb.caddy` to `/etc/caddy/Caddyfile`, or paste its two site blocks there in place of any existing photosizekb.com block. Then check the configuration and reload Caddy, which obtains the certificates.
+
+```sh
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+```
+
+To release, run this from the repository:
+
+```sh
+DEPLOY_HOST=user@photosizekb.com npm run deploy
+```
+
+`npm run deploy` runs `npm run check`, then `scripts/deploy.sh` copies `dist/` to `/var/www/photosizekb.com` with rsync over SSH. Set `DEPLOY_PATH` for another directory. Hashed files in `/_astro/` from earlier releases stay on the server, so pages that are already open keep working. Every other file is replaced at the end of the transfer. To remove hashed files from releases more than 30 days old, run `find /var/www/photosizekb.com/_astro -type f -mtime +30 -delete` on the server right after a deploy.
+
+The pages' Content-Security-Policy blocks third-party scripts and network requests, so analytics or ad code will not run unless the policy in `src/components/Page.astro` and `deploy/Caddyfile` changes.
+
+The name, address, support link, and default title and description are in `src/brand.js`. After changing `public/icon.svg`, run `node scripts/brand-assets.mjs` to render the PNG icons and the link preview image `public/og-image.png`.
 
 ## Tools
 
 | Tool | Output |
 | --- | --- |
 | Photo resizer | JPEG with specified dimensions, DPI, and minimum and maximum KB. Choose a centered crop or white margins. |
-| Signature cleaner | Auto-cropped PNG with black ink on a white or transparent background. |
+| Signature cleaner | Auto-cropped PNG with black ink on a white or transparent background. Ruled lines, printed boxes, and paper or table edges stay out of the crop, and small specks away from the strokes are removed. |
 | Merge & split PDFs | Drag, move, delete, and rotate page thumbnails. Save one PDF or a ZIP of individual pages. |
 | JPEG converter | A JPEG rendered from a HEIC, JPG, PNG, or WebP image. Camera and GPS metadata are discarded. |
-| Name & date stamp | JPEG with the candidate’s name and date on an appended white strip. |
-| Images to PDF | One PDF page per image, sized to A4 or the image. |
-| Compress PDF | A PDF under a chosen limit. The compressor tries to preserve text before optionally flattening pages into images. |
+| Name & date stamp | JPEG with the candidate’s name and date on a white strip below the photo or over its bottom edge. Dates print as DD-MM-YYYY or another chosen format. |
+| Images to PDF | One PDF page per image, sized to the image or to A4 in the image’s orientation. |
+| Compress PDF | A PDF within a chosen KB range. A file that already fits is kept unchanged, and one below the minimum is padded without changing its pages. Otherwise the compressor tries to preserve text before optionally flattening pages into images. |
 | Passport & visa photo | A repositionable crop with eye and head guides. Only the photograph is exported. |
 | Signature stacker | A JPEG with three signatures arranged vertically. |
-| PDF password | Password-protected PDF with AES-256, or an unlocked copy using the current password. |
+| PDF password | Password-protected PDF with AES-256, or an unlocked copy using the current password. An empty password removes editing restrictions from a PDF that opens without one. |
 | Handwritten declaration | A straightened and cropped JPEG with the requested pixel and file sizes. |
 | Redact personal details | A flattened PDF or PNG with the marked areas replaced by black pixels. |
 | ATS keyword checker | Matched and missing job terms, section checks, and the PDF’s reading order. |
 | Resume metadata | Embedded PDF properties, extracted text, and signs of character encoding problems. |
-| Portal readiness | A checklist of the file properties covered by the selected notice. |
+| Portal readiness | A checklist of the file properties covered by the selected notice. JPEGs turned by an EXIF tag are flagged for review. |
 | Application ZIP | A single archive with editable names, file size suffixes, and unique entries. |
 
-## Using the studio
+## Using PhotoSizeKB
 
-Drop, paste, or choose files from the workspace. Use Ctrl+K or ⌘K to find a tool. Each tool has a local sample. Use **Check this file** after applying a preset, or **Use in another tool** to keep working on an export. **Add to pack** collects results for the ZIP tool. The selection and pack live in tab memory and are cleared on reload or close. Favorites and up to 20 export records are stored in localStorage. Recent exports can be cleared in the studio.
+Choose a form under **Applying for** on the workspace to see each upload it asks for, with its size and a **Prepare** button. Every tool then opens with that form’s matching document until you choose another form or **Custom settings**. Tool settings also have **Form** and **Document** lists.
+
+Drop, paste, or choose files from the workspace. Use Ctrl+K or ⌘K to find a tool. Each tool has a local sample. Use **Check this file** after applying a preset, or **Use in another tool** to keep working on an export. **Add to pack** collects results for the ZIP tool. The selection and pack live in tab memory and are cleared on reload or close. Favorites, the chosen form, and up to 20 export records are stored in localStorage. The **Buy me a coffee** button in the header is a plain link to buymeacoffee.com/photosizekb, so pages load nothing from that site. Records can be cleared on the Recent exports page.
 
 ## Implementation notes
 
-The resizer reports an error if the requested pixel dimensions cannot fit the maximum size. It measures the encoded file, uses 1,024 bytes per KB, and inserts JPEG comment segments if the file falls below the minimum. The JFIF header stores the horizontal and vertical density. [JFIF specification](https://www.w3.org/Graphics/JPEG/jfif.pdf)
+The resizer reports an error if the requested pixel dimensions cannot fit the maximum size. It measures the encoded file and aims for a size that passes whether a portal counts 1,000 or 1,024 bytes per KB: at least the minimum at 1,024 bytes, at most the maximum at 1,000 bytes, and a margin of up to 1% of the maximum on both sides. A range too narrow for both readings, or equal limits, uses 1,024 bytes per KB. JPEG comment segments fill any shortfall below the minimum. Portal readiness flags a file that passes only at 1,024 bytes per KB. The JFIF header stores the horizontal and vertical density. [JFIF specification](https://www.w3.org/Graphics/JPEG/jfif.pdf)
 
-The 48 source-linked entries in `src/presets.js` generate individual routes under `/presets/`. File checks use the specified format and byte range and distinguish preferred, minimum, and exact dimensions. Some notices specify only a size range, so editable export dimensions are starting values. Face coverage, content, current exam rules, and visual quality need manual review.
+`src/presets.js` lists 18 forms in four groups (exams, government jobs, bank jobs, and ID and travel) with 55 source-linked uploads. Each upload has a route under `/presets/`, and links to the previous IBPS notices redirect to the current ones. File checks use the specified format and byte range and distinguish preferred, minimum, and exact dimensions. Some notices specify only a size range, so editable export dimensions are starting values. Face coverage, content, current exam rules, and visual quality need manual review.
 
-The dated IBPS CSA XV photograph preset uses the preferred 200 × 230 pixel dimensions and 20–50 KB file range in the 2025 notice. Applicants should select the specifications from their own notice. [IBPS guidelines, Annexure IV](https://www.ibps.in/wp-content/uploads/DetailedNotification_CRP_CSA_XV_Final_for_Website_12.9.2025.pdf#page=55)
+The IBPS Clerk (CSA XVI) photograph preset uses the preferred 200 × 230 pixel dimensions and 20–50 KB file range in the 2026 notice, unchanged from 2025. Applicants should select the specifications from their own notice. [IBPS guidelines, Annexure IV](https://www.ibps.in/wp-content/uploads/Notification_CRP_CSA_XVI-Final.pdf#page=55)
 
-Tool definitions live in `src/registry.js`. Image functions and the worker are in `src/engine/`. PDF, HEIC, and password processing modules load on demand. The production service worker caches them for offline use. The service worker only caches the build’s static asset list. The production page policy blocks fetch and XMLHttpRequest. Dedicated workers load locally hosted PDF and WebAssembly resources. The privacy walkthrough is at `/privacy/`.
+Compress PDF pads a file below the minimum with an incremental update after the original bytes: an unreferenced stream of spaces, then a cross-reference section whose trailer points to the original document catalog. The pages and the bytes covered by an earlier digital signature stay as they were. Rewriting or flattening a PDF removes digital signatures. Compress PDF, Merge & split PDFs, and PDF password say so when the input is signed.
+
+The signature cleaner compares each pixel with its neighborhood. Faint pixels count as ink only near strong strokes, so paper texture, shadows, and light ruled lines drop out. The crop starts from curved strokes. Long straight marks, such as paper or table edges, join only when they lie close to the strokes, like an underline, and a large frame around the signature is ignored.
+
+Tool definitions live in `src/registry.js`. Image functions and the worker are in `src/engine/`. PDF, HEIC, and password processing modules load on demand. The service worker only caches files from the build’s static asset list, and `scripts/offline.mjs` decides which of them are cached on install. The production page policy blocks fetch and XMLHttpRequest. Dedicated workers load locally hosted PDF and WebAssembly resources. The privacy walkthrough is at `/privacy/`.
 
 <details>
 <summary>Sample artwork and generation prompts</summary>

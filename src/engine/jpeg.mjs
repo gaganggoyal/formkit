@@ -1,3 +1,16 @@
+// Portals count a KB as 1,024 or 1,000 bytes. When the range allows, aim for
+// a size that passes both readings, with a margin of up to 1% of the maximum.
+// Equal limits ask for an exact size of 1,024 bytes per KB.
+export function sizeWindow(minKB, maxKB) {
+  const low = minKB * 1024,
+    high = maxKB * 1000
+  if (!(low < high)) return { min: low, max: maxKB * 1024 }
+  const margin = Math.min(maxKB * 10, (high - low) / 4)
+  return {
+    min: low ? Math.ceil(low + margin) : 0,
+    max: Math.floor(high - margin),
+  }
+}
 // Each COM segment includes a marker and a two-byte length field.
 export function finalizeJpeg(input, dpi, minBytes, maxBytes) {
   if (input[0] !== 255 || input[1] !== 216)

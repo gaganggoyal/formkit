@@ -12,7 +12,8 @@ export function packNames(files, labels) {
       (labels[i]?.trim() || file.name.replace(/\.[^.]+$/, ''))
         .normalize('NFC')
         .replace(/[^\p{L}\p{N}_-]+/gu, '_')
-        .slice(0, 90) || 'document'
+        .slice(0, 90)
+        .replace(/^_+|_+$/g, '') || 'document'
     const suffix =
       '_' +
       Math.max(1, Math.round(file.size / 1024)) +

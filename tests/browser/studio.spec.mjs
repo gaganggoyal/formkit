@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, PDFName } from 'pdf-lib'
 import { unzipSync } from 'fflate'
-import { presets } from '../../src/presets.js'
+import { getForm, presets } from '../../src/presets.js'
 import { tools } from '../../src/registry.js'
+import { restrictPdf, withOrientation } from '../fixtures.mjs'
 
 async function ready(page, path) {
   await page.goto(path)
@@ -21,6 +22,27 @@ async function sample(page, slug) {
   await button(page, 'Try a sample').click()
   await page.locator('.file-row').first().waitFor()
 }
+// Reads the pixel size from a JPEG's frame header.
+function jpegSize(bytes) {
+  for (let i = 2; i + 9 < bytes.length; i += 2 + bytes.readUInt16BE(i + 2)) {
+    const marker = bytes[i + 1]
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker))
+      return { width: bytes.readUInt16BE(i + 7), height: bytes.readUInt16BE(i + 5) }
+  }
+}
+const field = (page, name) => page.getByLabel(name, { exact: true })
+// A select's options are part of its label's text, so find it by role.
+const choice = (page, name) =>
+  page.getByRole('combobox', { name, exact: true })
+async function cachedPaths(page) {
+  return page.evaluate(async () => {
+    const paths = []
+    for (const name of await caches.keys())
+      for (const request of await (await caches.open(name)).keys())
+        paths.push(new URL(request.url).pathname)
+    return paths
+  })
+}
 async function exportFile(page) {
   await page.locator('.process-button').click()
   const pending = page.waitForEvent('download')
@@ -31,13 +53,142 @@ async function exportFile(page) {
 test('all preset pages render their specific official instructions', async ({
   page,
 }) => {
+  test.setTimeout(180_000)
   await ready(page, '/presets/')
   await expect(page.locator('.preset-line')).toHaveCount(presets.length)
+  await button(page, 'Bank jobs').click()
+  await expect(page.locator('.preset-groups h2')).toHaveText([
+    'IBPS PO XVI',
+    'IBPS Clerk (CSA XVI)',
+    'IBPS RRB XV',
+    'SBI Junior Associate 2025',
+  ])
   for (const p of presets) {
     await ready(page, '/presets/' + p.id + '/')
     await expect(page.locator('.source a')).toHaveAttribute('href', p.source)
-    await expect(page.locator('.settings select').first()).toHaveValue(p.id)
+    await expect(choice(page, 'Form')).toHaveValue(p.form)
+    await expect(choice(page, 'Document')).toHaveValue(p.id)
   }
+  // Links to the previous IBPS notices open the current one.
+  await ready(page, '/presets/ibps-csa-xv-photograph/')
+  await expect(page).toHaveURL(/\/presets\/ibps-csa-xvi-photograph\/$/)
+  await expect(choice(page, 'Document')).toHaveValue('ibps-csa-xvi-photograph')
+})
+test('pages carry the site name, canonical address and link preview, and unknown addresses get a 404 page', async ({
+  page,
+}) => {
+  await ready(page, '/')
+  await expect(page).toHaveTitle(
+    'Resize photos and signatures to exact KB · PhotoSizeKB',
+  )
+  await expect(page.locator('.brand')).toHaveText('PhotoSizeKB')
+  // The support button is a plain link and loads nothing from that site.
+  const coffee = page.getByRole('link', { name: /Buy me a coffee/ })
+  await expect(coffee).toHaveAttribute('href', 'https://buymeacoffee.com/photosizekb')
+  await expect(coffee).toHaveAttribute('target', '_blank')
+  await expect(coffee).toHaveAttribute('rel', 'noreferrer')
+  const head = (selector, name = 'content') =>
+    page.locator('head ' + selector).getAttribute(name)
+  expect(await head('link[rel=canonical]', 'href')).toBe('https://photosizekb.com/')
+  expect(await head('meta[property="og:image"]')).toBe(
+    'https://photosizekb.com/og-image.png',
+  )
+  await ready(page, '/presets/gate-2027-photograph/')
+  expect(await head('link[rel=canonical]', 'href')).toBe(
+    'https://photosizekb.com/presets/gate-2027-photograph/',
+  )
+  expect(await head('meta[property="og:url"]')).toBe(
+    'https://photosizekb.com/presets/gate-2027-photograph/',
+  )
+  expect((await page.request.get('/og-image.png')).status()).toBe(200)
+  expect(await (await page.request.get('/sitemap.xml')).text()).toContain(
+    '<loc>https://photosizekb.com/tools/photo-resizer/</loc>',
+  )
+  const missing = await page.goto('/no-such-page/')
+  expect(missing.status()).toBe(404)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Page not found.',
+  )
+  await page.getByRole('link', { name: 'Find your form' }).click()
+  await expect(page).toHaveURL(/\/presets\/$/)
+})
+test('choosing a form fills in every upload’s size, across tools and visits', async ({
+  page,
+}) => {
+  await ready(page, '/')
+  await page.getByLabel('Applying for').selectOption('ibps-po-xvi')
+  const docs = page.locator('.form-docs li')
+  await expect(docs).toHaveCount(getForm('ibps-po-xvi').documents.length)
+  await expect(docs.first()).toContainText(
+    'Photograph' + 'JPEG · 20–50 KB · 200 × 230 px preferred',
+  )
+  await button(page, 'Prepare Photograph').click()
+  await expect(page).toHaveURL(/\/presets\/ibps-po-xvi-photograph\/$/)
+  await expect(field(page, 'Width (px)')).toHaveValue('200')
+  await expect(field(page, 'Height (px)')).toHaveValue('230')
+  await button(page, 'Try a sample').click()
+  const photo = await exportFile(page)
+  expect(jpegSize(photo)).toEqual({ width: 200, height: 230 })
+  // Within 20–50 KB whether a portal counts 1,000 or 1,024 bytes per KB.
+  expect(photo.length).toBeGreaterThanOrEqual(20 * 1024)
+  expect(photo.length).toBeLessThanOrEqual(50 * 1000)
+  // A new document keeps the form, and a new form keeps the document.
+  await choice(page, 'Document').selectOption('ibps-po-xvi-signature')
+  await expect(field(page, 'Width (px)')).toHaveValue('140')
+  // A JPEG this small is padded to 10 KB plus a margin, so it passes whether
+  // a portal counts 1,000 or 1,024 bytes per KB.
+  expect((await exportFile(page)).length).toBe(10440)
+  await choice(page, 'Form').selectOption('pan-card')
+  await expect(choice(page, 'Document')).toHaveValue('pan-card-signature')
+  await expect(page.locator('.source')).toContainText('Up to 10 KB · 45 × 20 mm')
+  // Other tools open with the remembered form's matching document.
+  await ready(page, '/tools/passport-photo/')
+  await expect(page).toHaveURL(/\/tools\/passport-photo\/$/)
+  await expect(choice(page, 'Form')).toHaveValue('')
+  await ready(page, '/')
+  await expect(page.getByLabel('Applying for')).toHaveValue('pan-card')
+  await page.getByLabel('Applying for').selectOption('jee-main-2026')
+  await ready(page, '/tools/compress-pdf/')
+  await expect(page).toHaveURL(
+    /\/presets\/jee-main-2026-class-10-certificate\/$/,
+  )
+  await page.reload()
+  await expect(choice(page, 'Document')).toHaveValue(
+    'jee-main-2026-class-10-certificate',
+  )
+  await choice(page, 'Form').selectOption('')
+  await ready(page, '/')
+  await expect(page.getByLabel('Applying for')).toHaveValue('')
+  await expect(page.locator('.form-docs')).toHaveCount(0)
+})
+test('a PDF under the form’s minimum is padded, and the stamp can keep the photo size', async ({
+  page,
+}) => {
+  const doc = await PDFDocument.create()
+  doc.addPage().drawText('Marks statement')
+  const original = Buffer.from(await doc.save())
+  await ready(page, '/presets/jee-main-2026-class-10-certificate/')
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'marks.pdf',
+    mimeType: 'application/pdf',
+    buffer: original,
+  })
+  await expect(page.locator('.file-row')).toContainText('marks.pdf')
+  const padded = await exportFile(page)
+  // 50 KB at 1,024 bytes plus a margin, so both readings of 50 KB pass.
+  expect(padded.length).toBe(54200)
+  expect(padded.subarray(0, original.length)).toEqual(original)
+  expect((await PDFDocument.load(padded)).getPageCount()).toBe(1)
+  await expect(page.locator('.output-panel')).toContainText('padding')
+  await sample(page, 'name-date-stamp')
+  await expect(page.getByText('Prints 15-01-2026.')).toBeVisible()
+  const below = jpegSize(await exportFile(page))
+  await page.getByLabel('Strip position').selectOption('over')
+  await page.getByLabel('Date format').selectOption('DD MMM YYYY')
+  await expect(page.getByText('Prints 15 Jan 2026.')).toBeVisible()
+  const over = jpegSize(await exportFile(page))
+  expect(over.width).toBe(below.width)
+  expect(over.height).toBeLessThan(below.height)
 })
 test('browser-only processing works offline, including exact KB, PDF, password and ZIP', async ({
   page,
@@ -55,7 +206,19 @@ test('browser-only processing works offline, including exact KB, PDF, password a
   await ready(page, '/')
   await expect(page.locator('.tool-card')).toHaveCount(tools.length)
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+  // Files only some documents need are cached when first used.
+  const core = await cachedPaths(page)
+  expect(core).toContain('/')
+  expect(
+    core.filter((u) => /heic\.worker|\/cmaps\/|^\/presets\/./.test(u)),
+  ).toEqual([])
   await context.setOffline(true)
+  // A preset page that was never opened renders from the app shell.
+  await ready(page, '/presets/gate-2027-signature/')
+  await expect(choice(page, 'Document')).toHaveValue('gate-2027-signature')
+  await expect(page).toHaveTitle(/^GATE 2027 Signature/)
+  expect(await cachedPaths(page)).not.toContain('/presets/gate-2027-signature/')
+  await choice(page, 'Form').selectOption('')
   await sample(page, 'photo-resizer')
   await page.getByLabel('Minimum (KB)').fill('50')
   const jpeg = await exportFile(page)
@@ -104,7 +267,21 @@ test('phone layout supports the catalog, keyboard navigation, file transfer and 
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 800 })
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'connection', {
+      value: { saveData: true },
+    }),
+  )
   await ready(page, '/')
+  await expect(page.getByRole('link', { name: /Buy me a coffee/ })).toBeVisible()
+  // With Data Saver on, the studio skips the offline download.
+  await page.waitForLoadState('load')
+  await page.waitForTimeout(500)
+  expect(
+    await page.evaluate(
+      async () => (await navigator.serviceWorker.getRegistrations()).length,
+    ),
+  ).toBe(0)
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(360)
@@ -202,7 +379,127 @@ test('image tools, bundling and metadata deliver usable outputs', async ({
   await sample(page, 'images-to-pdf')
   const pdf = await PDFDocument.load(await exportFile(page))
   expect(pdf.getPageCount()).toBe(1)
+  // The landscape sample gets a landscape A4 page.
+  expect(pdf.getPage(0).getSize()).toEqual({ width: 841.89, height: 595.28 })
   await sample(page, 'metadata')
   await button(page, 'Inspect PDF').click()
   await expect(page.locator('.report')).toContainText('Avery Shah')
+})
+
+test('resume tools read XMP metadata written by word processors', async ({
+  page,
+}) => {
+  const doc = await PDFDocument.create()
+  doc.addPage().drawText('Skills: JavaScript and accessibility')
+  const xmp =
+    '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+    '<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">' +
+    '<dc:title><rdf:Alt><rdf:li xml:lang="x-default">Resume from XMP</rdf:li></rdf:Alt></dc:title>' +
+    '</rdf:Description></rdf:RDF></x:xmpmeta>'
+  const stream = doc.context.stream(xmp, { Type: 'Metadata', Subtype: 'XML' })
+  doc.catalog.set(PDFName.of('Metadata'), doc.context.register(stream))
+  const file = {
+    name: 'resume.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(await doc.save()),
+  }
+  await ready(page, '/tools/metadata/')
+  await page.locator('input[type=file]').setInputFiles(file)
+  await button(page, 'Inspect PDF').click()
+  await expect(page.locator('.report')).toContainText('Resume from XMP')
+  await ready(page, '/tools/ats-checker/')
+  await page.locator('input[type=file]').setInputFiles(file)
+  await button(page, 'Use sample job description').click()
+  await button(page, 'Compare resume').click()
+  await expect(page.locator('.report')).toContainText('accessibility')
+})
+
+test('a PDF with editing restrictions can be unlocked without a password, then merged', async ({
+  page,
+}) => {
+  const doc = await PDFDocument.create()
+  doc.addPage()
+  doc.addPage()
+  const file = {
+    name: 'marksheet.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(await restrictPdf(await doc.save())),
+  }
+  await ready(page, '/tools/merge-pdf/')
+  await page.locator('input[type=file]').setInputFiles(file)
+  await expect(page.locator('.page-tile')).toHaveCount(2)
+  await page.locator('.process-button').click()
+  await expect(page.getByRole('alert')).toContainText(
+    'Leave the password empty',
+  )
+  await ready(page, '/tools/pdf-password/')
+  await page.locator('input[type=file]').setInputFiles(file)
+  await page.getByLabel('Operation').selectOption('unlock')
+  const unlocked = await exportFile(page)
+  expect(unlocked.toString('latin1')).not.toContain('/Encrypt')
+  await button(page, 'Use in another tool').click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Merge & split PDFs' })
+    .click()
+  await expect(page.locator('.page-tile')).toHaveCount(2)
+  const merged = await PDFDocument.load(await exportFile(page))
+  expect(merged.getPageCount()).toBe(2)
+})
+
+test('signature crops ignore distant specks and the validator flags EXIF rotation', async ({
+  page,
+}) => {
+  await ready(page, '/tools/signature-cleaner/')
+  const photo = await page.evaluate(async () => {
+    const surface = document.createElement('canvas')
+    surface.width = 1200
+    surface.height = 600
+    const ctx = surface.getContext('2d')
+    ctx.fillStyle = '#f4f1e8'
+    ctx.fillRect(0, 0, 1200, 600)
+    ctx.strokeStyle = '#1d2140'
+    ctx.lineWidth = 8
+    ctx.beginPath()
+    ctx.moveTo(200, 360)
+    ctx.bezierCurveTo(300, 150, 420, 150, 480, 340)
+    ctx.bezierCurveTo(540, 480, 700, 420, 800, 260)
+    ctx.stroke()
+    ctx.fillStyle = '#222'
+    ctx.beginPath()
+    ctx.arc(1150, 40, 4, 0, Math.PI * 2)
+    ctx.fill()
+    const blob = await new Promise((done) =>
+      surface.toBlob(done, 'image/jpeg', 0.92),
+    )
+    return [...new Uint8Array(await blob.arrayBuffer())]
+  })
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'signature.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from(photo),
+  })
+  await exportFile(page)
+  const size = await page
+    .getByAltText('Processed result')
+    .evaluate(async (img) => {
+      await img.decode()
+      return [img.naturalWidth, img.naturalHeight]
+    })
+  // Strokes span about 640 × 260 px. Keeping the speck made it 1006 px wide.
+  expect(size[0]).toBeLessThan(700)
+  expect(size[1]).toBeLessThan(300)
+
+  const portrait = await readFile(
+    new URL('../../public/art/portrait.jpg', import.meta.url),
+  )
+  await ready(page, '/tools/validator/?preset=upsc-photograph')
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'photo.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from(withOrientation(portrait, 6)),
+  })
+  const report = page.locator('.output-panel')
+  await expect(report).toContainText('Stored as 1000 × 1250 px')
+  await expect(report).toContainText('Review recommended')
 })

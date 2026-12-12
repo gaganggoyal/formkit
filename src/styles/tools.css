@@ -813,9 +813,6 @@
 .intake {
   cursor: pointer;
 }
-.crumb-mobile {
-  display: none;
-}
 .needs-review .panel-header {
   background: #fbf0de;
   color: #805329;
@@ -830,9 +827,6 @@
   object-position: 50% 43%;
 }
 @media (max-width: 740px) {
-  .crumb-mobile {
-    display: inline;
-  }
   .breadcrumbs a {
     font-weight: 680;
     letter-spacing: -0.4px;
@@ -865,5 +859,130 @@
   }
   .filter-row .chip {
     min-height: 35px;
+  }
+}
+.form-picker {
+  margin-bottom: 18px;
+}
+.form-picker-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+}
+.form-picker-bar svg {
+  color: var(--violet);
+}
+.form-picker-bar label {
+  font-size: 14px;
+  font-weight: 620;
+}
+.form-picker-bar select {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 420px;
+  border: 1px solid #cfd1c8;
+  background: #fdfdfb;
+  border-radius: 7px;
+  padding: 9px 10px;
+  font-size: 14px;
+}
+.form-docs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.form-docs li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+}
+.form-docs li + li {
+  border-top: 1px solid var(--line);
+}
+.form-docs strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+.form-docs small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.form-doc-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+.form-doc-actions .button {
+  min-height: 32px;
+  padding: 6px 11px;
+  font-size: 12px;
+}
+.form-picker-source {
+  padding: 10px 16px 13px;
+  border-top: 1px solid var(--line);
+  background: #fafaf7;
+  color: var(--muted);
+  font-size: 12px;
+}
+.form-picker-source a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--violet);
+  font-weight: 600;
+}
+.preset-groups .panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.preset-groups .panel-header small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+@media (max-width: 560px) {
+  .form-docs li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+/* A plain link styled like Buy Me a Coffee's button. It loads nothing from
+   their site. */
+.coffee-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 33px;
+  padding: 0 11px;
+  border: 1px solid #e3c400;
+  border-radius: 7px;
+  background: #ffdd00;
+  color: #1f1a10;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.coffee-button:hover {
+  background: #ffe633;
+}
+@media (max-width: 740px) {
+  .coffee-button {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+  .coffee-button span {
+    display: none;
   }
 }

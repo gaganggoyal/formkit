@@ -16,6 +16,7 @@ import {
   FolderArchive,
   BookOpen,
   ClipboardCheck,
+  Coffee,
   X,
   Menu,
   FileText,
@@ -31,9 +32,17 @@ import {
   accepts,
   matchesSearch,
 } from '../registry.js'
-import PresetLibrary from './Presets.jsx'
-import { getPreset, presets, requirements } from '../presets.js'
+import PresetLibrary, { FormPicker } from './Presets.jsx'
+import {
+  forms,
+  getForm,
+  getPreset,
+  presets,
+  presetsFor,
+  requirements,
+} from '../presets.js'
 import { identify, extensionMatches } from '../engine/files.js'
+import { brand } from '../brand.js'
 import ToolArt from './ToolArt.jsx'
 import Editor from './Editor.jsx'
 import Modal from './Modal.jsx'
@@ -51,7 +60,7 @@ const views = {
   recent: 'Recent exports',
   library: 'Tool library',
   privacy: 'Privacy',
-  presets: 'Application presets',
+  presets: 'Forms and presets',
 }
 const categoryIcons = [
   LayoutGrid,
@@ -89,11 +98,36 @@ function storeList(key, value) {
     localStorage.setItem(key, JSON.stringify(value))
   } catch {}
 }
+function savedForm() {
+  try {
+    return getForm(localStorage.getItem('photosizekb.form'))?.key || ''
+  } catch {
+    return ''
+  }
+}
+function storeForm(key) {
+  try {
+    if (key) localStorage.setItem('photosizekb.form', key)
+    else localStorage.removeItem('photosizekb.form')
+  } catch {}
+}
+// The remembered form's document for a tool, matching the type of a file
+// that is being opened.
+function formPreset(slug, key, incoming = []) {
+  const form = getForm(key)
+  if (!form || !getTool(slug)) return undefined
+  const pdf = incoming[0] && incoming[0].type === 'application/pdf'
+  const list = presetsFor(slug, form.documents).filter(
+    (p) => !incoming[0] || (p.format === 'PDF') === pdf,
+  )
+  return list[0]
+}
 const isPlainClick = (e) =>
   e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
 
 export default function Workbench({ initial, preset: initialPreset }) {
   const [preset, setPreset] = useState(getPreset(initialPreset))
+  const [formKey, setFormKey] = useState('')
   const [revision, setRevision] = useState(0)
   const [collection, setCollection] = useState([])
   const [online, setOnline] = useState(true)
@@ -138,6 +172,10 @@ export default function Workbench({ initial, preset: initialPreset }) {
     if (id === 'privacy' || id === 'presets') return '/' + id + '/'
     return id === 'workspace' ? '/' : '/#' + id
   }
+  function rememberForm(key) {
+    setFormKey(key)
+    storeForm(key)
+  }
   function replacePreset(id) {
     const p = getPreset(id)
     setPreset(p)
@@ -147,6 +185,8 @@ export default function Workbench({ initial, preset: initialPreset }) {
     nav(slug, incoming, 'All tools', p)
   }
   const nav = (id, incoming = [], filter = 'All tools', p) => {
+    if (p) rememberForm(p.form)
+    else p = formPreset(id, formKey, incoming)
     if (id === 'validator' && !p && incoming[0]?.type === 'application/pdf')
       p = presets.find((x) => x.format === 'PDF')
     intakeId.current++
@@ -168,8 +208,17 @@ export default function Workbench({ initial, preset: initialPreset }) {
   }
   useEffect(() => {
     const sync = () => {
-      setView(getView())
-      setPreset(routePreset())
+      const view = getView(),
+        key = savedForm()
+      // A preset link sets the form. Otherwise the saved form fills in the
+      // tool's matching document.
+      let p = routePreset()
+      if (p) storeForm(p.form)
+      else if ((p = formPreset(view, key)))
+        window.history.replaceState({}, '', targetPath(view, p))
+      setFormKey(p?.form || key)
+      setView(view)
+      setPreset(p)
       setRevision((v) => v + 1)
       setFiles([])
       setStaged(null)
@@ -181,9 +230,9 @@ export default function Workbench({ initial, preset: initialPreset }) {
     }
     sync()
     setKeyHint(/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl')
-    setFavorites(savedList('formkit.stars').filter((id) => !!getTool(id)))
+    setFavorites(savedList('photosizekb.stars').filter((id) => !!getTool(id)))
     setHistory(
-      savedList('formkit.exports').filter(
+      savedList('photosizekb.exports').filter(
         (item) => item && getTool(item.slug) && typeof item.name === 'string',
       ),
     )
@@ -194,21 +243,22 @@ export default function Workbench({ initial, preset: initialPreset }) {
     document.title =
       (preset
         ? preset.portal + ' ' + preset.label + ' · ' + requirements(preset)
-        : tool?.name || (view === 'workspace' ? 'Your workspace' : title)) +
-      ' · FormKit Studio'
+        : tool?.name || (view === 'workspace' ? brand.homeTitle : title)) +
+      ' · ' +
+      brand.name
   }, [view, preset])
   const star = (slug) =>
     setFavorites((prev) => {
       const next = prev.includes(slug)
         ? prev.filter((x) => x !== slug)
         : [...prev, slug]
-      storeList('formkit.stars', next)
+      storeList('photosizekb.stars', next)
       return next
     })
   const record = (item) =>
     setHistory((prev) => {
       const next = [item, ...prev].slice(0, 20)
-      storeList('formkit.exports', next)
+      storeList('photosizekb.exports', next)
       return next
     })
   const openSearch = () => {
@@ -462,14 +512,14 @@ export default function Workbench({ initial, preset: initialPreset }) {
         <a className="brand" href="/" onClick={(e) => link(e, 'workspace')}>
           <img src="/icon.svg" alt="" />
           <span>
-            FormKit <b>Studio</b>
+            PhotoSize<b>KB</b>
           </span>
         </a>
         <nav aria-label="Main navigation">
           <div className="nav-label">Workspace</div>
           {navButton('workspace', LayoutGrid, 'Overview')}
           {navButton('library', PencilRuler, 'Tool library')}
-          {navButton('presets', BookOpen, 'Presets', presets.length)}
+          {navButton('presets', BookOpen, 'Forms', forms.length)}
           {navButton('favorites', Star, 'Favorites', favorites.length)}
           {navButton('recent', Clock3, 'Recent exports')}
           <div className="nav-divider" />
@@ -536,12 +586,22 @@ export default function Workbench({ initial, preset: initialPreset }) {
               <LayoutGrid size={16} />
             </button>
             <a href="/" onClick={(e) => link(e, 'workspace')}>
-              <span className="crumb-mobile">FormKit </span>Studio
+              {brand.name}
             </a>
             <ChevronRight size={13} />
             <b>{view === 'workspace' ? 'Overview' : title}</b>
           </div>
           <div className="header-actions">
+            <a
+              className="coffee-button"
+              href={brand.support}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Buy me a coffee (opens in a new tab)"
+            >
+              <Coffee size={15} />
+              <span>Buy me a coffee</span>
+            </a>
             {collection.length > 0 && (
               <button className="chip" onClick={() => setModal('pack')}>
                 <FolderArchive size={14} />
@@ -576,13 +636,18 @@ export default function Workbench({ initial, preset: initialPreset }) {
                   <span className="status-dot" />0 bytes uploaded
                 </div>
                 <h1>
-                  Your workspace<span className="heading-dot">.</span>
+                  Resize to the exact KB<span className="heading-dot">.</span>
                 </h1>
                 <p>
-                  Prepare photos, signatures, and PDFs for your next
-                  application.
+                  Photos, signatures, and PDFs sized for exam, job, and visa
+                  forms, right in your browser.
                 </p>
               </div>
+              <FormPicker
+                value={formKey}
+                onChange={rememberForm}
+                open={openPreset}
+              />
               <section
                 className="intake"
                 aria-label="File drop zone"
@@ -640,7 +705,7 @@ export default function Workbench({ initial, preset: initialPreset }) {
                   onClick={(e) => link(e, 'presets')}
                 >
                   <BookOpen size={15} />
-                  {presets.length} presets
+                  {forms.length} forms
                   <ArrowRight size={14} />
                 </a>
               </div>
@@ -717,7 +782,7 @@ export default function Workbench({ initial, preset: initialPreset }) {
                     className="text-button"
                     onClick={() => {
                       setHistory([])
-                      storeList('formkit.exports', [])
+                      storeList('photosizekb.exports', [])
                     }}
                   >
                     Clear export history
@@ -747,7 +812,7 @@ export default function Workbench({ initial, preset: initialPreset }) {
                 </div>
                 <h1>Your files stay here.</h1>
                 <p>
-                  FormKit Studio reads, edits, and exports your files in this
+                  PhotoSizeKB reads, edits, and exports your files in this
                   browser.
                 </p>
               </div>
@@ -760,16 +825,26 @@ export default function Workbench({ initial, preset: initialPreset }) {
                   browser’s download location.
                 </p>
                 <p>
-                  Favorites and the last 20 export records are saved in this
-                  browser. Records contain the output name, tool, size, and
-                  time. You can clear them from Recent exports.
+                  Favorites, the form you are applying for, and the last 20
+                  export records are saved in this browser. Records contain the
+                  output name, tool, size, and time. You can clear them from
+                  Recent exports.
                 </p>
                 <h2>Working offline</h2>
                 <p>
-                  After the first visit finishes caching the app, all tools can
-                  reopen offline in a browser that supports service workers. The
-                  offline cache holds the studio’s code, fonts, and sample
-                  artwork.
+                  On the first visit, PhotoSizeKB caches its code, fonts, and
+                  sample artwork, about 6 MB, so every tool can reopen offline in
+                  a browser that supports service workers. Form pages open from
+                  the same cache. HEIC decoding and some PDF font and image
+                  decoders are cached the first time a file needs them. With Data
+                  Saver on, the site skips the offline download.
+                </p>
+                <h2>Support link</h2>
+                <p>
+                  The Buy me a coffee button is a plain link to
+                  buymeacoffee.com that opens in a new tab. This site loads
+                  nothing from it and sends it nothing, not even the page you
+                  came from.
                 </p>
                 <h2>Check it yourself</h2>
                 <ol>
@@ -800,6 +875,7 @@ export default function Workbench({ initial, preset: initialPreset }) {
               openPreset={openPreset}
               preset={preset}
               replacePreset={replacePreset}
+              rememberForm={rememberForm}
               tool={tool}
               files={files}
               setFiles={setFiles}
